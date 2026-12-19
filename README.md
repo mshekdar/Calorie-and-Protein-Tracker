@@ -1,1 +1,79 @@
-# Calorie-and-Protein-Tracker
+# Calorie & Protein Tracker
+
+A read-only Next.js dashboard for a personal nutrition workbook stored in OneDrive. Every visit fetches the current `.xlsx` server-side, parses it, and builds the views from the log entries — it never writes to OneDrive and has no login of its own.
+
+## Screens
+
+| Route | What it shows |
+| --- | --- |
+| `/` | **Day View** — calories vs goal, protein vs goal, macro tiles and split, meals with portions/servings, weight & waist. Navigate by date with `?date=YYYY-MM-DD`. |
+| `/history` | Every date in the tracked range, newest first, with totals, statuses and recorded weight/waist. |
+| `/day-cards` | One rebuilt card per logged day — the broken `Day Cards` tab is never read. |
+| `/weekly` | Monday–Sunday rollups: logged days, averages, and target-day counts. |
+| `/trends` | Weight, calories vs goal, protein vs goal, and waist line charts. |
+| `/dishes` | The Dish Catalog with search, category filter, sorting, protein density and warnings. |
+| `/profile` | BMR/TDEE/energy balance, sync status, workbook source, and Data Health warnings. |
+
+## Read-only and private by design
+
+- **No writes, no OAuth.** The server only downloads the workbook through its existing OneDrive share link.
+- **Share link stays server-side.** It lives only in the server's `SHARE_URL` environment variable (and a git-ignored `.env.local` for local development). It is never sent to the browser or committed to the repository.
+- **No workbook data in the repository.** Everything on screen is parsed at request time from the live file.
+- **Browser cache is a fallback only.** The last good Snapshot is kept in `localStorage` and shown, clearly labelled `Cached from …`, only when a live refresh fails. If there is no cache, an error screen with Retry is shown.
+
+## How it works
+
+1. `GET /api/snapshot` (Node.js runtime, `no-store`) downloads the workbook server-side. It follows the OneDrive share redirect chain, derives the `download.aspx` URL and returns the `.xlsx` bytes; it retries transient failures.
+2. `lib/parseWorkbook.ts` reads four tabs with SheetJS — `Dish Master`, `Daily Tracker`, `Daily Summary`, `BMR` — and emits a **Snapshot**. Log entries are recomputed from the current Dish Catalog, so edited dish rows flow through automatically.
+3. `lib/derive.ts` builds the read model in the browser from the Snapshot and the current goals: days, statuses, weekly rollups, chart series and warning indexes.
+4. `components/SnapshotProvider.tsx` fetches once on load, re-checks on tab focus/visibility only when the last live fetch is older than 5 minutes, and offers manual Refresh. It does not poll.
+
+### Data rules at a glance
+
+- Dates use browser-local `YYYY-MM-DD`; weeks run Monday–Sunday.
+- **Logged Day** = a date with at least one log entry. Weight/waist alone do not make a day logged.
+- **Calorie Status**: On target (at or below goal), Over, In progress (today, at or below goal), Not logged, No goal.
+- **Protein Status**: Target hit (at or above goal), Short, In progress (today, below goal), Not logged, No goal.
+- **Week target days** count logged days with Calorie Status On target (today not counted while in progress) or Protein Status Target hit.
+- Missing dish → saved row values are kept with a warning; unknown meal labels are kept after Dinner with a warning; duplicate dish names use the first row with a warning; dishes whose stated calories differ from `4P + 4C + 9F` by more than 15% get a warning.
+- `BMR` uses Mifflin–St Jeor with the most recent weight recorded in `Daily Summary` (even if no meals were logged that day); `TDEE = BMR × activity factor`; energy balance = calorie goal − TDEE.
+- Source formulas and ignored tabs are documented in [`docs/adr/`](docs/adr/) and [`GLOSSARY.md`](GLOSSARY.md).
+
+## Local development
+
+Requires Node.js 20.9 or newer.
+
+```bash
+npm install
+cp .env.example .env.local   # then set SHARE_URL to the OneDrive share link
+npm run dev                  # http://localhost:3000
+```
+
+Never commit `.env.local`; it is ignored by Git.
+
+### Checks
+
+```bash
+npm run typecheck
+npm run verify -- --live     # download live workbook, assert parsed values, run synthetic parser tests
+npm run build                # production build
+npm run start                # serve the production build
+```
+
+`npm run verify -- <path-to-workbook.xlsx>` runs the workbook assertions against a local file instead of the live link; synthetic workbook tests always run.
+
+## Deploying to Vercel
+
+1. Push `main` to GitHub (`mshekdar/Calorie-and-Protein-Tracker`).
+2. In Vercel: **Add New → Project**, import the repository. Keep the detected Next.js defaults.
+3. Add an environment variable named **`SHARE_URL`** with the current OneDrive share link. Apply it to Production (and Preview if you use preview deployments). Do not give it a `NEXT_PUBLIC_` prefix.
+4. Deploy.
+5. Under **Project Settings → Deployment Protection**, enable **Vercel Authentication** so every deployment — including the production URL and `/api/snapshot` — requires a Vercel account with access to the project.
+6. When the OneDrive link changes, update `SHARE_URL` in Vercel (and `.env.local` locally) and redeploy. No code changes are needed.
+
+## Further reading
+
+- [`GLOSSARY.md`](GLOSSARY.md) — domain terms
+- [`docs/adr/0001-live-workbook-via-server-side-proxy.md`](docs/adr/0001-live-workbook-via-server-side-proxy.md) — why the server downloads the workbook
+- [`docs/adr/0002-read-only-recompute-from-catalog.md`](docs/adr/0002-read-only-recompute-from-catalog.md) — why views are rebuilt instead of read from formula tabs
+- [`docs/adr/0003-server-only-share-link-and-vercel-auth.md`](docs/adr/0003-server-only-share-link-and-vercel-auth.md) — link secrecy and deployment protection

@@ -1,0 +1,83 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Design tokens from ui-ux-pro-max (Calorie & Nutrition Counter, Flat Design).
+   Light is the default; dark overrides use the same semantics with WCAG-checked values. */
+:root {
+  color-scheme: light;
+  --c-bg: 236 253 245; /* #ECFDF5 */
+  --c-card: 255 255 255; /* #FFFFFF */
+  --c-fg: 15 23 42; /* #0F172A */
+  --c-muted: 240 248 246; /* #F0F8F6 */
+  --c-muted-fg: 71 85 105; /* #475569 */
+  --c-border: 225 242 237; /* #E1F2ED */
+  --c-primary: 5 150 105; /* #059669 */
+  --c-on-primary: 0 0 0; /* black text on primary = 5.57:1 */
+  --c-primary-text: 4 120 87; /* #047857 = 5.48:1 on white */
+  --c-accent: 234 88 12; /* #EA580C */
+  --c-on-accent: 0 0 0; /* black text on accent = 5.90:1 */
+  --c-warn-text: 180 83 9; /* #B45309 = 5.02:1 on white */
+  --c-destructive: 220 38 38; /* #DC2626 = 4.83:1 on white */
+  --c-on-destructive: 255 255 255;
+  --c-ring: 5 150 105; /* #059669 */
+  --c-chart-waist: 71 85 105; /* #475569 */
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --c-bg: 8 19 15; /* #08130F */
+  --c-card: 15 29 23; /* #0F1D17 */
+  --c-fg: 236 253 245; /* #ECFDF5 */
+  --c-muted: 20 37 30; /* #14251E */
+  --c-muted-fg: 167 188 178; /* #A7BCB2 */
+  --c-border: 30 51 41; /* #1E3329 */
+  --c-primary: 52 211 153; /* #34D399 */
+  --c-on-primary: 4 19 13; /* #04130D = 9.89:1 */
+  --c-primary-text: 52 211 153; /* #34D399 = 9.04:1 on card */
+  --c-accent: 251 146 60; /* #FB923C */
+  --c-on-accent: 26 13 2; /* #1A0D02 = 8.42:1 */
+  --c-warn-text: 253 186 116; /* #FDBA74 = 10.3:1 on card */
+  --c-destructive: 248 113 113; /* #F87171 = 6.28:1 on card */
+  --c-on-destructive: 26 5 5; /* #1A0505 = 7.11:1 */
+  --c-ring: 52 211 153; /* #34D399 */
+  --c-chart-waist: 148 163 184; /* #94A3B8 */
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scrollbar-gutter: stable;
+  }
+
+  body {
+    @apply bg-bg text-fg;
+    font-feature-settings: 'kern' 1, 'liga' 1;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--c-ring));
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: rgb(var(--c-primary) / 0.25);
+  }
+}
+
+@layer utilities {
+  .tnum {
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

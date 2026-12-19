@@ -1,0 +1,107 @@
+# Calorie & Protein Tracker
+
+A read-only view of a personal nutrition workbook. It describes what the numbers mean, not how the dashboard is built.
+
+## Logging
+
+**Dish**:
+An item in the **Dish Catalog** with nutrition values stated per **Serving**.
+_Avoid_: Food, item, recipe
+
+**Dish Catalog**:
+The complete set of **Dishes** available to log, grouped by a category label taken verbatim from the workbook.
+_Avoid_: Dish Master (in prose), master list
+
+**Serving**:
+The reference quantity a **Dish**'s calories and macros are stated for (for example "1 katori" or "1 piece"), with an optional weight in grams.
+_Avoid_: Serving size (for the serving label itself)
+
+**Portion**:
+A multiple of a **Serving** eaten in one **Log Entry** (0.5 = half, 2 = double, 3.5 = three and a half). A logged nutrient amount equals **Portions** × the per-**Serving** value.
+_Avoid_: Quantity, count, serving
+
+**Meal**:
+One of Breakfast, Lunch, Snack or Dinner, in that order. A meal label outside these four is kept and flagged with a **Data Warning**.
+_Avoid_: Meal type
+
+**Log Entry**:
+One **Dish** eaten in one **Portion** at one **Meal** on one date.
+_Avoid_: Row, food log item
+
+**Daily Total**:
+The sum of a date's **Log Entries** for each nutrient (calories, protein, fibre, carbs, fat).
+_Avoid_: Day total, intake
+
+**Logged Day**:
+A date with at least one **Log Entry**. A date with only a recorded **Tracked Body Metric** is not a **Logged Day**.
+_Avoid_: Active day, tracked day
+
+**Today**:
+The viewer's current calendar date in their local timezone. Any other date is simply a date.
+_Avoid_: Current day
+
+## Goals & status
+
+**Calorie Goal**:
+The current daily calorie ceiling in kcal, applied to every date in the view.
+_Avoid_: Calorie target, budget
+
+**Protein Goal**:
+The current daily protein floor in grams, applied to every date in the view.
+_Avoid_: Protein target
+
+**Calorie Status**:
+How a date's calories compare with the **Calorie Goal**: **On target** (at or below the goal), **Over** (above the goal), **In progress** (Today, at or below the goal), or **Not logged**.
+_Avoid_: Calorie goal met (the sheet's wording is ambiguous)
+
+**Protein Status**:
+How a date's protein compares with the **Protein Goal**: **Target hit** (at or above the goal), **Short** (below the goal), **In progress** (Today, below the goal), or **Not logged**.
+_Avoid_: Protein goal met
+
+**Target day**:
+A **Logged Day** whose past **Calorie Status** is On target or **Protein Status** is Target hit, counted per week.
+
+**Energy Balance**:
+The **Calorie Goal** minus **TDEE**, in kcal per day; negative means a deficit target.
+
+**Week**:
+A Monday-to-Sunday span, labelled by its Monday.
+
+**Tracked Body Metrics**:
+The only body measurements shown: **Weight** in kg and **Waist** in cm, each recorded per date when present.
+_Avoid_: Wellness metrics (the workbook holds other fields the app does not show)
+
+**Daily Rollup**:
+One date's **Daily Total**, statuses and **Tracked Body Metrics** combined.
+
+**Logged Day average**:
+The mean of a nutrient over the **Logged Days** in a **Week**. Weight and waist averages use only dates that recorded them, even if not a **Logged Day**.
+
+## Profile & derivation
+
+**Profile**:
+Height, age, sex, activity factor and the latest recorded **Weight** that describe the person.
+
+**BMR**:
+Basal metabolic rate estimated with the Mifflin–St Jeor equation from the **Profile**.
+
+**TDEE**:
+Total daily energy expenditure, **BMR** × activity factor.
+
+**Protein Density**:
+Grams of protein per 100 kcal for a **Dish** or for a day.
+
+**Macro Split**:
+The share of a date's calories coming from protein, carbs and fat (4 kcal/g, 4 kcal/g, 9 kcal/g).
+
+## Reading the workbook
+
+**Snapshot**:
+One successful live reading of the workbook at a known time; it is the only data the dashboard displays or caches.
+_Avoid_: Data, payload, fetch result
+
+**Data Warning**:
+A non-fatal anomaly found while reading a **Snapshot** (for example a missing dish, duplicate dish name, unknown meal label, or a dish whose stated calories disagree with its macros).
+
+**Sync Error**:
+A failure to obtain or read a **Snapshot**. The dashboard shows the latest cached **Snapshot** labelled with its time, or an error screen when none exists.
