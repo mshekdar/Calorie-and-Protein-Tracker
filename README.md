@@ -62,14 +62,14 @@ npm run start                # serve the production build
 
 `npm run verify -- <path-to-workbook.xlsx>` runs the workbook assertions against a local file instead of the live link; synthetic workbook tests always run.
 
-## Deploying to Vercel
+## Deployment
 
-1. Push `main` to GitHub (`mshekdar/Calorie-and-Protein-Tracker`).
-2. In Vercel: **Add New → Project**, import the repository. Keep the detected Next.js defaults.
-3. Add an environment variable named **`SHARE_URL`** with the current OneDrive share link. Apply it to Production (and Preview if you use preview deployments). Do not give it a `NEXT_PUBLIC_` prefix.
-4. Deploy.
-5. Under **Project Settings → Deployment Protection**, enable **Vercel Authentication** so every deployment — including the production URL and `/api/snapshot` — requires a Vercel account with access to the project.
-6. When the OneDrive link changes, update `SHARE_URL` in Vercel (and `.env.local` locally) and redeploy. No code changes are needed.
+The repository is linked to the Vercel project `calorie-and-protein-tracker` (Hobby). Pushes to `main` deploy automatically to production at <https://calorie-and-protein-tracker.vercel.app>.
+
+- **`SHARE_URL`** is stored as a Vercel **Secret** environment variable for Production, Preview, and Development. Never add a `NEXT_PUBLIC_` prefix.
+- **Deployment Protection** is **Vercel Authentication → All Deployments**, so the production URL, preview URLs, and `/api/snapshot` all require a Vercel account with access to the project. Unauthenticated requests redirect to Vercel login.
+- Deploy local changes without pushing with `vercel deploy --prod`.
+- When the OneDrive link changes, update `SHARE_URL` under **Project Settings → Environment Variables** (and in the git-ignored `.env.local` locally), then redeploy. No code changes are needed.
 
 ## Further reading
 
