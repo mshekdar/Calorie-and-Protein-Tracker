@@ -33,12 +33,22 @@ The sum of a date's **Log Entries** for each nutrient (calories, protein, fibre,
 _Avoid_: Day total, intake
 
 **Logged Day**:
-A date with at least one **Log Entry**. A date with only a recorded **Tracked Body Metric** is not a **Logged Day**.
+A date with at least one **Log Entry**. A date with only a **Tracked Body Metric** or **Strength Session** is not a **Logged Day**.
 _Avoid_: Active day, tracked day
 
 **Today**:
 The viewer's current calendar date in their local timezone. Any other date is simply a date.
 _Avoid_: Current day
+
+## Weekly challenge
+
+**Strength Session**:
+A date whose `Daily Summary` row records **Strength (min)** above 0. At most one **Strength Session** is counted per date, even if a duplicate row exists; it has no weight, waist or scale reading requirement.
+_Avoid_: Workout row, gym day
+
+**Weekly Challenge**:
+Three **Strength Sessions** in one **Week** (Monday to Sunday). Counted from `Daily Summary` rather than read from `Weekly Summary`. A week with 3 or more is **Passed**; below 3 is **In progress** through Sunday of the current week, then **Missed** after Sunday if the week had meals or strength logged, or **Not started** if it had no activity.
+_Avoid_: Monthly challenge, streak
 
 ## Goals & status
 
@@ -65,11 +75,11 @@ A **Logged Day** whose past **Calorie Status** is On target or **Protein Status*
 The **Calorie Goal** minus **TDEE**, in kcal per day; negative means a deficit target.
 
 **Week**:
-A Monday-to-Sunday span, labelled by its Monday.
+A Monday-to-Sunday span, labelled by its Monday. Both weekly rollups and the **Weekly Challenge** use this boundary.
 
 **Tracked Body Metrics**:
 The body measurements shown for a date: **Weight** in kg and **Waist** in cm, plus any **Scale Readings** recorded for that date. Weight and waist drive their own charts and weekly averages; scale readings are shown as recorded without derived calculations.
-_Avoid_: Wellness metrics (water, sleep, workouts, steps and other Daily Summary fields stay out of scope)
+_Avoid_: Wellness metrics (water, sleep, cardio, steps and other Daily Summary fields stay out of scope; `Strength (min)` is read only for the **Weekly Challenge**)
 
 **Scale Readings**:
 The optional body measurements written by the scale to `Daily Summary` (columns `AC:AS`): body fat, BMI, fat mass, muscle rate and mass, skeletal muscle, bone mass, protein and protein mass, body water and water weight, subcutaneous fat, visceral fat, body age, scale BMR, fat-free mass and ideal body weight. A date with only a Scale Reading is tracked but is not a **Logged Day**.
