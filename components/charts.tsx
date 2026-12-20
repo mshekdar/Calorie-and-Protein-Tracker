@@ -37,12 +37,11 @@ function TrendTooltip({ active, payload, label, unit, digits }: TrendTooltipProp
   const value = typeof item?.value === 'number' ? item.value : Number(item?.value);
   if (!Number.isFinite(value)) return null;
   const text = digits === 0 ? fmtInt(value) : fmt1(value);
+  const valueText = unit === '%' ? `${text}%` : unit ? `${text} ${unit}` : text;
   return (
     <div className="rounded-md border border-border bg-card px-2.5 py-1.5 text-xs">
       <div className="text-muted-fg">{fmtMediumDate(String(label ?? ''))}</div>
-      <div className="mt-0.5 font-mono tnum text-[13px] font-medium text-fg">
-        {text} {unit}
-      </div>
+      <div className="mt-0.5 font-mono tnum text-[13px] font-medium text-fg">{valueText}</div>
     </div>
   );
 }
@@ -55,6 +54,19 @@ function niceStep(raw: number): number {
   const frac = raw / base;
   const nice = frac <= 1 ? 1 : frac <= 2 ? 2 : frac <= 2.5 ? 2.5 : frac <= 5 ? 5 : 10;
   return nice * base;
+}
+
+/** Non-zero axis framed around the recorded values with readable ticks. */
+function rangeAxis(minValue: number, maxValue: number): { bottom: number; top: number; ticks: number[]; decimals: 1 | 2 } | null {
+  const span = maxValue - minValue;
+  if (!(span > 0)) return null;
+  const step = niceStep(span / 3);
+  const bottom = Number((Math.floor(minValue / step + 1e-9) * step).toFixed(6));
+  const top = Number((Math.ceil(maxValue / step - 1e-9) * step).toFixed(6));
+  const count = Math.round((top - bottom) / step);
+  if (!(count > 0) || count > 8) return null;
+  const ticks = Array.from({ length: count + 1 }, (_, i) => Number((bottom + i * step).toFixed(6)));
+  return { bottom, top, ticks, decimals: step < 0.1 ? 2 : 1 };
 }
 
 /** Zero-based axis with a round top, the goal and the highest value both inside. */
@@ -114,6 +126,13 @@ export function TrendChart({
 
   const maxValue = Math.max(...data.map((d) => d.value), goal ?? 0);
   const axis = zeroBased ? zeroAxis(maxValue) : null;
+  const bounded = !zeroBased ? rangeAxis(Math.min(...data.map((d) => d.value)), Math.max(...data.map((d) => d.value))) : null;
+  const yDomain = axis
+    ? [0, axis.top]
+    : bounded
+      ? [bounded.bottom, bounded.top]
+      : ['auto', 'auto'];
+  const yTicks = axis ? axis.ticks : bounded ? bounded.ticks : undefined;
 
   return (
     <div role="img" aria-label={ariaLabel} className="h-[240px] w-full">
@@ -131,10 +150,16 @@ export function TrendChart({
             padding={{ left: 4, right: 4 }}
           />
           <YAxis
-            domain={axis ? [0, axis.top] : ['auto', 'auto']}
-            ticks={axis ? axis.ticks : undefined}
+            domain={yDomain as [number | string, number | string]}
+            ticks={yTicks}
             allowDecimals={digits === 1}
-            tickFormatter={(v) => (digits === 0 ? fmtInt(Number(v)) : fmtBody(Number(v)))}
+            tickFormatter={(v) =>
+              bounded?.decimals === 2
+                ? Number(v).toFixed(2)
+                : digits === 0
+                  ? fmtInt(Number(v))
+                  : fmtBody(Number(v))
+            }
             tick={{ fill: 'rgb(var(--c-muted-fg))', fontSize: 11, fontFamily: 'var(--font-fira-code)' }}
             tickLine={false}
             axisLine={false}

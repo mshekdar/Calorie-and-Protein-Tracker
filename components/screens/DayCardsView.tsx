@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { ArrowRight, LayoutGrid, Scale } from 'lucide-react';
+import { hasAnyBodyMetric } from '@/lib/bodyMetrics';
 import { fmtBody, fmtGrams, fmtInt, fmtMediumDate } from '@/lib/format';
 import { dayHref } from '@/lib/links';
 import {
@@ -32,7 +33,8 @@ export function DayCardsView() {
       ) : (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {cards.map((day) => {
-            const hasMetrics = day.weightKg != null || day.waistCm != null;
+            const metric = day.metric;
+            const hasMetrics = hasAnyBodyMetric(metric);
             return (
               <Link
                 key={day.date}
@@ -127,9 +129,19 @@ export function DayCardsView() {
                           Waist <span className="font-mono tnum text-fg">{fmtBody(day.waistCm)} cm</span>
                         </span>
                       ) : null}
+                      {metric?.bodyFatPct != null ? (
+                        <span>
+                          Body fat <span className="font-mono tnum text-fg">{fmtBody(metric.bodyFatPct)}%</span>
+                        </span>
+                      ) : null}
+                      {metric?.muscleMassKg != null ? (
+                        <span>
+                          Muscle <span className="font-mono tnum text-fg">{fmtBody(metric.muscleMassKg)} kg</span>
+                        </span>
+                      ) : null}
                     </span>
                   ) : (
-                    <span className="text-muted-fg">No weight / waist</span>
+                    <span className="text-muted-fg">No body metrics</span>
                   )}
                   <span className="inline-flex shrink-0 items-center gap-1 font-medium text-primary-text">
                     Open day

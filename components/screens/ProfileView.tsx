@@ -9,11 +9,13 @@ import {
   Loader2,
   Lock,
   RefreshCw,
+  Scale,
   TriangleAlert,
 } from 'lucide-react';
 import { fmtBody, fmtBytes, fmtCm, fmtDateTime, fmtInt, fmtKg, fmtMediumDate } from '@/lib/format';
 import { dayHref } from '@/lib/links';
 import type { WarningCode } from '@/lib/types';
+import { ScaleMetricGroups } from '@/components/BodyMetrics';
 import { useSnapshot, useTrackerData } from '@/components/SnapshotProvider';
 import { Badge, PageHeader, Panel, btnPrimary } from '@/components/ui';
 
@@ -98,6 +100,7 @@ export function ProfileView() {
   const { refreshing, isCached, refresh } = useSnapshot();
   const profile = snapshot.profile;
   const goals = snapshot.goals;
+  const latestScale = tracker.latestScale;
   const otherTabs = snapshot.source.tabs.filter((t) => !READ_TABS.includes(t));
 
   const groups = WARNING_GROUPS.map((g) => ({
@@ -110,7 +113,7 @@ export function ProfileView() {
     <div>
       <PageHeader
         title="Profile & Sync"
-        subtitle="Energy estimate from the BMR tab, data health, and the live workbook connection"
+        subtitle="Energy estimate from the BMR tab, latest scale reading, data health, and the live workbook connection"
       />
 
       <div className="grid gap-3 lg:grid-cols-2">
@@ -268,6 +271,29 @@ export function ProfileView() {
           </div>
         </Panel>
       </div>
+
+      {latestScale ? (
+        <Panel className="mt-3 p-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="flex items-start gap-2">
+              <Scale className="mt-0.5 size-4 shrink-0 text-primary-text" aria-hidden="true" />
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold">Latest scale reading</h2>
+                <p className="mt-0.5 text-xs text-muted-fg">
+                  Body measurements recorded in Daily Summary on {fmtMediumDate(latestScale.date)}
+                </p>
+              </div>
+            </div>
+            <Link
+              href={dayHref(latestScale.date)}
+              className="shrink-0 text-xs font-medium text-primary-text hover:underline"
+            >
+              Open day
+            </Link>
+          </div>
+          <ScaleMetricGroups metric={latestScale} className="mt-3" />
+        </Panel>
+      ) : null}
 
       {/* Data health */}
       <Panel className="mt-3 overflow-hidden">

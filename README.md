@@ -6,13 +6,13 @@ A read-only Next.js dashboard for a personal nutrition workbook stored in OneDri
 
 | Route | What it shows |
 | --- | --- |
-| `/` | **Day View** — calories vs goal, protein vs goal, macro tiles and split, meals with portions/servings, weight & waist. Navigate by date with `?date=YYYY-MM-DD`. |
-| `/history` | Every date in the tracked range, newest first, with totals, statuses and recorded weight/waist. |
-| `/day-cards` | One rebuilt card per logged day — the broken `Day Cards` tab is never read. |
+| `/` | **Day View** — calories vs goal, protein vs goal, macro tiles and split, meals with portions/servings, weight & waist, and grouped scale readings for that date. Navigate by date with `?date=YYYY-MM-DD`. |
+| `/history` | Every date in the tracked range, newest first, with totals, statuses and recorded weight/waist, plus a dated **Scale measurements** section with the readings grouped by body system. |
+| `/day-cards` | One rebuilt card per logged day — the broken `Day Cards` tab is never read; body metrics include weight/waist and body fat & muscle mass when recorded. |
 | `/weekly` | Monday–Sunday rollups: logged days, averages, and target-day counts. |
-| `/trends` | Weight, calories vs goal, protein vs goal, and waist line charts. |
+| `/trends` | Weight, calories vs goal, protein vs goal, and waist line charts, plus a selectable body-measurement chart for every scale reading. |
 | `/dishes` | The Dish Catalog with search, category filter, sorting, protein density and warnings. |
-| `/profile` | BMR/TDEE/energy balance, sync status, workbook source, and Data Health warnings. |
+| `/profile` | BMR/TDEE/energy balance, latest scale reading, sync status, workbook source, and Data Health warnings. |
 
 ## Read-only and private by design
 
@@ -24,14 +24,15 @@ A read-only Next.js dashboard for a personal nutrition workbook stored in OneDri
 ## How it works
 
 1. `GET /api/snapshot` (Node.js runtime, `no-store`) downloads the workbook server-side. It follows the OneDrive share redirect chain, derives the `download.aspx` URL and returns the `.xlsx` bytes; it retries transient failures.
-2. `lib/parseWorkbook.ts` reads four tabs with SheetJS — `Dish Master`, `Daily Tracker`, `Daily Summary`, `BMR` — and emits a **Snapshot**. Log entries are recomputed from the current Dish Catalog, so edited dish rows flow through automatically.
+2. `lib/parseWorkbook.ts` reads four tabs with SheetJS — `Dish Master`, `Daily Tracker`, `Daily Summary`, `BMR` — and emits a **Snapshot**. Log entries are recomputed from the current Dish Catalog, so edited dish rows flow through automatically. On `Daily Summary`, scale readings in columns `AC:AS` are read as optional body metrics; older workbooks without those columns still parse.
 3. `lib/derive.ts` builds the read model in the browser from the Snapshot and the current goals: days, statuses, weekly rollups, chart series and warning indexes.
 4. `components/SnapshotProvider.tsx` fetches once on load, re-checks on tab focus/visibility only when the last live fetch is older than 5 minutes, and offers manual Refresh. It does not poll.
 
 ### Data rules at a glance
 
 - Dates use browser-local `YYYY-MM-DD`; weeks run Monday–Sunday.
-- **Logged Day** = a date with at least one log entry. Weight/waist alone do not make a day logged.
+- **Logged Day** = a date with at least one log entry. Weight, waist or scale readings alone do not make a day logged.
+- **Scale readings** (body fat %, BMI, fat mass, muscle rate/mass, skeletal muscle %, bone mass, protein %, protein mass, body water %, water weight, subcutaneous fat %, visceral fat, body age, scale BMR, fat-free mass, ideal body weight) are copied verbatim from optional Daily Summary columns and shown on Day View, History, Trends, Day Cards and Profile.
 - **Calorie Status**: On target (at or below goal), Over, In progress (today, at or below goal), Not logged, No goal.
 - **Protein Status**: Target hit (at or above goal), Short, In progress (today, below goal), Not logged, No goal.
 - **Week target days** count logged days with Calorie Status On target (today not counted while in progress) or Protein Status Target hit.
@@ -77,3 +78,4 @@ The repository is linked to the Vercel project `calorie-and-protein-tracker` (Ho
 - [`docs/adr/0001-live-workbook-via-server-side-proxy.md`](docs/adr/0001-live-workbook-via-server-side-proxy.md) — why the server downloads the workbook
 - [`docs/adr/0002-read-only-recompute-from-catalog.md`](docs/adr/0002-read-only-recompute-from-catalog.md) — why views are rebuilt instead of read from formula tabs
 - [`docs/adr/0003-server-only-share-link-and-vercel-auth.md`](docs/adr/0003-server-only-share-link-and-vercel-auth.md) — link secrecy and deployment protection
+- [`docs/adr/0004-show-scale-body-measurements.md`](docs/adr/0004-show-scale-body-measurements.md) — scale body measurements and where they appear

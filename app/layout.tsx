@@ -25,7 +25,7 @@ export const metadata: Metadata = {
     template: '%s · Calorie & Protein Tracker',
   },
   description:
-    'Read-only dashboard for a personal nutrition workbook: meals, macros, weight and waist, fetched live from OneDrive.',
+    'Read-only dashboard for a personal nutrition workbook: meals, macros, weight, waist and scale body measurements, fetched live from OneDrive.',
   robots: { index: false, follow: false },
 };
 

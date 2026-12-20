@@ -68,8 +68,12 @@ The **Calorie Goal** minus **TDEE**, in kcal per day; negative means a deficit t
 A Monday-to-Sunday span, labelled by its Monday.
 
 **Tracked Body Metrics**:
-The only body measurements shown: **Weight** in kg and **Waist** in cm, each recorded per date when present.
-_Avoid_: Wellness metrics (the workbook holds other fields the app does not show)
+The body measurements shown for a date: **Weight** in kg and **Waist** in cm, plus any **Scale Readings** recorded for that date. Weight and waist drive their own charts and weekly averages; scale readings are shown as recorded without derived calculations.
+_Avoid_: Wellness metrics (water, sleep, workouts, steps and other Daily Summary fields stay out of scope)
+
+**Scale Readings**:
+The optional body measurements written by the scale to `Daily Summary` (columns `AC:AS`): body fat, BMI, fat mass, muscle rate and mass, skeletal muscle, bone mass, protein and protein mass, body water and water weight, subcutaneous fat, visceral fat, body age, scale BMR, fat-free mass and ideal body weight. A date with only a Scale Reading is tracked but is not a **Logged Day**.
+_Avoid_: Body composition report, smart-scale data
 
 **Daily Rollup**:
 One date's **Daily Total**, statuses and **Tracked Body Metrics** combined.

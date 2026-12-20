@@ -1,8 +1,18 @@
 'use client';
 
-import { fmtBody, fmtInt } from '@/lib/format';
+import { useState } from 'react';
+import { Scale } from 'lucide-react';
+import {
+  SCALE_METRIC_BY_KEY,
+  SCALE_METRIC_GROUPS,
+  SCALE_METRICS,
+  formatScaleValue,
+  scaleMetricValue,
+} from '@/lib/bodyMetrics';
+import { fmtBody, fmtInt, fmtMediumDate } from '@/lib/format';
+import type { ScaleMetricKey } from '@/lib/types';
 import { useTrackerData } from '@/components/SnapshotProvider';
-import { PageHeader, Panel } from '@/components/ui';
+import { PageHeader, Panel, inputBase } from '@/components/ui';
 import { TrendChart } from '@/components/charts';
 
 function LegendLine({ className }: { className: string }) {
@@ -15,11 +25,23 @@ function LegendDashed() {
 
 export function TrendsView() {
   const { snapshot, tracker } = useTrackerData();
+  const [scaleKey, setScaleKey] = useState<ScaleMetricKey>(() => {
+    const first = SCALE_METRICS.find((m) =>
+      tracker.scaleMetrics.some((metric) => scaleMetricValue(metric, m.key) != null),
+    );
+    return first?.key ?? 'bodyFatPct';
+  });
 
   const weightData = tracker.weights.map((p) => ({ date: p.date, value: p.value }));
   const waistData = tracker.waists.map((p) => ({ date: p.date, value: p.value }));
   const kcalData = tracker.intake.map((p) => ({ date: p.date, value: p.kcal }));
   const proteinData = tracker.intake.map((p) => ({ date: p.date, value: p.protein }));
+
+  const scaleDef = SCALE_METRIC_BY_KEY[scaleKey];
+  const scaleData = tracker.scaleMetrics
+    .map((m) => ({ date: m.date, value: scaleMetricValue(m, scaleKey) }))
+    .filter((p): p is { date: string; value: number } => p.value != null);
+  const latestScalePoint = scaleData.length > 0 ? scaleData[scaleData.length - 1] : null;
 
   const goalKcal = snapshot.goals.calories;
   const goalProtein = snapshot.goals.protein;
@@ -28,7 +50,7 @@ export function TrendsView() {
     <div>
       <PageHeader
         title="Trends"
-        subtitle={`Weight, calories, protein and waist across the tracked range · ${tracker.loggedDays.length} logged ${tracker.loggedDays.length === 1 ? 'day' : 'days'} · values are plotted only where recorded`}
+        subtitle={`Weight, calories, protein, waist and scale readings across the tracked range · ${tracker.loggedDays.length} logged ${tracker.loggedDays.length === 1 ? 'day' : 'days'} · values are plotted only where recorded`}
       />
       <div className="grid gap-3 xl:grid-cols-2">
         {/* Weight */}
@@ -157,6 +179,70 @@ export function TrendsView() {
           </div>
         </Panel>
       </div>
+
+      {/* Scale readings: one selectable metric charted across recorded dates */}
+      <Panel className="mt-3 p-4">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+          <div className="min-w-0">
+            <h2 className="flex items-center gap-1.5 text-sm font-semibold">
+              <Scale className="size-4 text-muted-fg" aria-hidden="true" />
+              Body measurements
+            </h2>
+            <p className="mt-0.5 text-xs text-muted-fg">
+              Scale readings from Daily Summary · {tracker.scaleMetrics.length} recorded{' '}
+              {tracker.scaleMetrics.length === 1 ? 'date' : 'dates'} · values are plotted only where recorded
+            </p>
+          </div>
+          <div className="flex w-full items-center gap-2 sm:w-auto">
+            <label
+              htmlFor="scale-metric"
+              className="shrink-0 text-[11px] font-medium uppercase tracking-wider text-muted-fg"
+            >
+              Metric
+            </label>
+            <select
+              id="scale-metric"
+              value={scaleKey}
+              onChange={(e) => setScaleKey(e.target.value as ScaleMetricKey)}
+              className={`${inputBase} min-w-0 flex-1 text-[13px] sm:w-[240px] sm:flex-none`}
+            >
+              {SCALE_METRIC_GROUPS.map((group) => (
+                <optgroup key={group.id} label={group.label}>
+                  {SCALE_METRICS.filter((m) => m.group === group.id).map((m) => (
+                    <option key={m.key} value={m.key}>
+                      {m.longLabel}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </div>
+        </div>
+        <div className="mt-3">
+          <TrendChart
+            data={scaleData}
+            color="rgb(var(--c-primary))"
+            unit={scaleDef.unit}
+            digits={scaleDef.integer ? 0 : 1}
+            emptyMessage={
+              tracker.scaleMetrics.length === 0
+                ? 'No scale measurements recorded yet. Add body measurements to Daily Summary in the workbook.'
+                : 'No readings recorded for this metric yet.'
+            }
+            ariaLabel={`${scaleDef.longLabel} trend by date from scale readings`}
+          />
+        </div>
+        {latestScalePoint ? (
+          <p className="mt-2 text-[11px] text-muted-fg">
+            {scaleDef.label}: latest{' '}
+            <span className="font-mono tnum font-medium text-fg">
+              {formatScaleValue(scaleKey, latestScalePoint.value)}
+            </span>{' '}
+            on {fmtMediumDate(latestScalePoint.date)} · {scaleData.length}{' '}
+            {scaleData.length === 1 ? 'reading' : 'readings'}
+          </p>
+        ) : null}
+      </Panel>
     </div>
   );
 }

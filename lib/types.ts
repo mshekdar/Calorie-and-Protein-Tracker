@@ -30,7 +30,31 @@ export interface LogEntry {
   macroSource: MacroSource;
 }
 
-export interface BodyMetric {
+export const SCALE_METRIC_KEYS = [
+  'bodyFatPct',
+  'bmi',
+  'fatMassKg',
+  'fatFreeMassKg',
+  'subcutaneousFatPct',
+  'visceralFat',
+  'idealBodyWeightKg',
+  'muscleRatePct',
+  'muscleMassKg',
+  'skeletalMusclePct',
+  'boneMassKg',
+  'proteinPct',
+  'proteinMassKg',
+  'bodyWaterPct',
+  'waterWeightKg',
+  'scaleBmrKcal',
+  'bodyAgeYears',
+] as const;
+
+export type ScaleMetricKey = (typeof SCALE_METRIC_KEYS)[number];
+
+export type ScaleMetrics = Record<ScaleMetricKey, number | null>;
+
+export interface BodyMetric extends ScaleMetrics {
   date: string;
   weightKg: number | null;
   waistCm: number | null;

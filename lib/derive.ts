@@ -1,4 +1,5 @@
 import { addDays, eachDate, endOfWeek, startOfWeek } from './date';
+import { hasScaleMetrics } from './bodyMetrics';
 import { compareMeals, type CalorieStatus, type ProteinStatus } from './status';
 import type { BodyMetric, DataWarning, Goals, LogEntry, Snapshot } from './types';
 
@@ -62,6 +63,8 @@ export interface DayRollup {
   proteinStatus: ProteinStatus;
   weightKg: number | null;
   waistCm: number | null;
+  /** Full tracked body metric record for this date, including scale readings. */
+  metric: BodyMetric | null;
   macroSplit: MacroSplit | null;
   warnings: DataWarning[];
 }
@@ -117,6 +120,9 @@ export interface Tracker {
   dishLogCounts: Map<string, number>;
   weights: MetricPoint[];
   waists: MetricPoint[];
+  /** Dates with at least one scale reading, oldest first. */
+  scaleMetrics: BodyMetric[];
+  latestScale: BodyMetric | null;
   intake: IntakePoint[];
 }
 
@@ -178,6 +184,7 @@ export function emptyDay(date: string, goals: Goals, today: string): DayRollup {
     proteinStatus,
     weightKg: null,
     waistCm: null,
+    metric: null,
     macroSplit: null,
     warnings: [],
   };
@@ -240,6 +247,7 @@ export function buildTracker(snapshot: Snapshot, today: string): Tracker {
       proteinStatus: statuses.proteinStatus,
       weightKg: metric?.weightKg ?? null,
       waistCm: metric?.waistCm ?? null,
+      metric: metric ?? null,
       macroSplit: macroSplit(totals),
       warnings: warningsByDate.get(date) ?? [],
     };
@@ -283,12 +291,16 @@ export function buildTracker(snapshot: Snapshot, today: string): Tracker {
   }
 
   // ---- chart series ----
+  const sortedMetrics = [...metricByDate.values()].sort((a, b) => a.date.localeCompare(b.date));
   const weights: MetricPoint[] = [];
   const waists: MetricPoint[] = [];
-  for (const m of [...metricByDate.values()].sort((a, b) => a.date.localeCompare(b.date))) {
+  const scaleMetrics: BodyMetric[] = [];
+  for (const m of sortedMetrics) {
     if (m.weightKg != null) weights.push({ date: m.date, value: m.weightKg });
     if (m.waistCm != null) waists.push({ date: m.date, value: m.waistCm });
+    if (hasScaleMetrics(m)) scaleMetrics.push(m);
   }
+  const latestScale = scaleMetrics.length > 0 ? scaleMetrics[scaleMetrics.length - 1] : null;
   const intake: IntakePoint[] = loggedDays.map((d) => ({
     date: d.date,
     kcal: d.totals.kcal,
@@ -311,6 +323,8 @@ export function buildTracker(snapshot: Snapshot, today: string): Tracker {
     dishLogCounts,
     weights,
     waists,
+    scaleMetrics,
+    latestScale,
     intake,
   };
 }

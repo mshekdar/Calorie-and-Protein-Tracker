@@ -1,5 +1,7 @@
 import * as XLSX from 'xlsx';
+import { SCALE_METRICS } from './bodyMetrics';
 import { compareMeals, canonicalMeal } from './status';
+import { SCALE_METRIC_KEYS } from './types';
 import type {
   BodyMetric,
   DataWarning,
@@ -7,6 +9,8 @@ import type {
   Goals,
   LogEntry,
   Profile,
+  ScaleMetricKey,
+  ScaleMetrics,
   Snapshot,
 } from './types';
 
@@ -266,7 +270,14 @@ function parseDishes(rows: Row[], warnings: DataWarning[]): Dish[] {
 
 function parseBodyMetrics(rows: Row[]): BodyMetric[] {
   const { headerRow, cols } = resolveColumns(rows, 'Daily Summary', SUMMARY_HEADERS);
-  const byDate = new Map<string, { weightKg: number | null; waistCm: number | null }>();
+  const header = rows[headerRow] ?? [];
+  const scaleCols: Partial<Record<ScaleMetricKey, number>> = {};
+  for (const def of SCALE_METRICS) {
+    const idx = headerIndex(header, def.aliases);
+    if (idx >= 0) scaleCols[def.key] = idx;
+  }
+
+  const byDate = new Map<string, BodyMetric>();
 
   for (let r = headerRow + 1; r < rows.length; r += 1) {
     const row = rows[r];
@@ -275,17 +286,30 @@ function parseBodyMetrics(rows: Row[]): BodyMetric[] {
     if (!date) continue;
     const weightKg = toNum(pick(row, cols.weight));
     const waistCm = toNum(pick(row, cols.waist));
-    if (weightKg == null && waistCm == null) continue;
+
+    const scale = {} as ScaleMetrics;
+    let hasScale = false;
+    for (const key of SCALE_METRIC_KEYS) {
+      const value = toNum(pick(row, scaleCols[key]));
+      scale[key] = value;
+      if (value != null) hasScale = true;
+    }
+
+    if (weightKg == null && waistCm == null && !hasScale) continue;
+    const next: BodyMetric = { date, weightKg, waistCm, ...scale };
     const prev = byDate.get(date);
-    byDate.set(date, {
-      weightKg: weightKg ?? prev?.weightKg ?? null,
-      waistCm: waistCm ?? prev?.waistCm ?? null,
-    });
+    if (!prev) {
+      byDate.set(date, next);
+    } else {
+      prev.weightKg = next.weightKg ?? prev.weightKg;
+      prev.waistCm = next.waistCm ?? prev.waistCm;
+      for (const key of SCALE_METRIC_KEYS) {
+        prev[key] = next[key] ?? prev[key];
+      }
+    }
   }
 
-  return [...byDate.entries()]
-    .map(([date, v]) => ({ date, weightKg: v.weightKg, waistCm: v.waistCm }))
-    .sort((a, b) => a.date.localeCompare(b.date));
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 
 interface ParsedEntry {
