@@ -33,6 +33,7 @@ import {
 } from '@/lib/status';
 import type { LogEntry } from '@/lib/types';
 import { BodyMetricsPanel } from '@/components/BodyMetrics';
+import { StrengthWorkoutNote, WeeklyChallengeStrip } from '@/components/WeeklyChallenge';
 import { useTrackerData } from '@/components/SnapshotProvider';
 import {
   Badge,
@@ -76,6 +77,7 @@ function DayViewInner() {
   const totals = day.totals;
   const kcalOver = goalKcal != null && totals.kcal > goalKcal;
   const split = day.macroSplit;
+  const inCurrentWeek = selected >= tracker.currentWeek.start && selected <= tracker.currentWeek.end;
 
   return (
     <div>
@@ -137,6 +139,8 @@ function DayViewInner() {
           </>
         }
       />
+
+      {inCurrentWeek ? <WeeklyChallengeStrip week={tracker.currentWeek} today={today} /> : null}
 
       {day.logged ? (
         <div className="space-y-3">
@@ -317,6 +321,9 @@ function DayViewInner() {
             ))}
           </div>
 
+          {/* Strength workout recorded for this date */}
+          {day.strengthMinutes != null ? <StrengthWorkoutNote minutes={day.strengthMinutes} /> : null}
+
           {/* Body metrics */}
           <BodyMetricsPanel metric={day.metric} />
         </div>
@@ -324,7 +331,7 @@ function DayViewInner() {
         <div className="space-y-3">
           <EmptyState
             icon={CalendarDays}
-            title="Nothing logged on this date"
+            title={day.strengthMinutes != null ? 'No meals logged on this date' : 'Nothing logged on this date'}
             action={
               selected !== today ? (
                 <button type="button" onClick={() => go(today)} className={btnPrimary}>
@@ -337,6 +344,7 @@ function DayViewInner() {
               Log meals in the workbook, then press Refresh. This dashboard only reads the workbook and never writes to it.
             </p>
           </EmptyState>
+          {day.strengthMinutes != null ? <StrengthWorkoutNote minutes={day.strengthMinutes} /> : null}
           {hasAnyBodyMetric(day.metric) ? (
             <BodyMetricsPanel
               metric={day.metric}

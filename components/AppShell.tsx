@@ -310,7 +310,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span className="truncate text-sm font-semibold">Calorie &amp; Protein</span>
             </div>
             <p className="hidden text-xs text-muted-fg lg:block">
-              Read-only view of one OneDrive workbook · meals, macros &amp; body measurements
+              Read-only view of one OneDrive workbook · meals, macros, body measurements &amp; weekly challenge
             </p>
             <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <SyncPill />

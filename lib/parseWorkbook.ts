@@ -12,6 +12,7 @@ import type {
   ScaleMetricKey,
   ScaleMetrics,
   Snapshot,
+  StrengthSession,
 } from './types';
 
 export const REQUIRED_TABS = ['Dish Master', 'Daily Tracker', 'Daily Summary', 'BMR'] as const;
@@ -195,6 +196,9 @@ const SUMMARY_HEADERS: HeaderSpec = {
   waist: ['waist (cm)', 'waist'],
 };
 
+/** Strength minutes are optional so older workbooks without the column still parse. */
+const STRENGTH_HEADERS = ['strength (min)', 'strength', 'strength training (min)'];
+
 function pick(row: Row, col: number | undefined): Cell {
   return cell(row, col);
 }
@@ -268,7 +272,12 @@ function parseDishes(rows: Row[], warnings: DataWarning[]): Dish[] {
   return dishes;
 }
 
-function parseBodyMetrics(rows: Row[]): BodyMetric[] {
+interface ParsedDailySummary {
+  bodyMetrics: BodyMetric[];
+  strengthSessions: StrengthSession[];
+}
+
+function parseDailySummary(rows: Row[]): ParsedDailySummary {
   const { headerRow, cols } = resolveColumns(rows, 'Daily Summary', SUMMARY_HEADERS);
   const header = rows[headerRow] ?? [];
   const scaleCols: Partial<Record<ScaleMetricKey, number>> = {};
@@ -276,14 +285,24 @@ function parseBodyMetrics(rows: Row[]): BodyMetric[] {
     const idx = headerIndex(header, def.aliases);
     if (idx >= 0) scaleCols[def.key] = idx;
   }
+  const strengthCol = headerIndex(header, STRENGTH_HEADERS);
 
   const byDate = new Map<string, BodyMetric>();
+  const strengthByDate = new Map<string, number>();
 
   for (let r = headerRow + 1; r < rows.length; r += 1) {
     const row = rows[r];
     if (!row) continue;
     const date = toISODateCell(pick(row, cols.date));
     if (!date) continue;
+
+    // A date with Strength (min) above 0 is one strength workout, even with no weight/waist/meals.
+    const strength = strengthCol >= 0 ? toNum(pick(row, strengthCol)) : null;
+    if (strength != null && strength > 0) {
+      const prev = strengthByDate.get(date);
+      if (prev == null || strength > prev) strengthByDate.set(date, strength);
+    }
+
     const weightKg = toNum(pick(row, cols.weight));
     const waistCm = toNum(pick(row, cols.waist));
 
@@ -309,7 +328,11 @@ function parseBodyMetrics(rows: Row[]): BodyMetric[] {
     }
   }
 
-  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+  const bodyMetrics = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+  const strengthSessions: StrengthSession[] = [...strengthByDate.entries()]
+    .map(([date, minutes]) => ({ date, minutes }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  return { bodyMetrics, strengthSessions };
 }
 
 interface ParsedEntry {
@@ -548,8 +571,8 @@ export function parseWorkbook(buffer: Buffer, meta: ParseMeta): Snapshot {
   const goals = parseGoals(trackerRows);
   const logEntries = parseLogEntries(trackerRows, catalog, warnings);
 
-  // 3. Tracked body metrics: Weight & Waist
-  const bodyMetrics = parseBodyMetrics(sheetRows(wb, 'Daily Summary'));
+  // 3. Tracked body metrics (Weight, Waist, scale readings) and optional Strength (min)
+  const { bodyMetrics, strengthSessions } = parseDailySummary(sheetRows(wb, 'Daily Summary'));
 
   // 4. Profile & BMR inputs
   const bmrSheet = parseBmr(sheetRows(wb, 'BMR'));
@@ -576,6 +599,7 @@ export function parseWorkbook(buffer: Buffer, meta: ParseMeta): Snapshot {
     dishes,
     logEntries,
     bodyMetrics,
+    strengthSessions,
     profile,
     warnings,
   };

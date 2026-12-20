@@ -106,6 +106,13 @@ function fixtureChecks(snapshot: Snapshot): void {
   check('goals 2000 kcal / 115 g', snapshot.goals.calories === 2000 && snapshot.goals.protein === 115);
   check('required tabs listed', ['Dish Master', 'Daily Tracker', 'Daily Summary', 'BMR'].every((t) => snapshot.source.tabs.includes(t)));
   check('2 body metric dates parsed', snapshot.bodyMetrics.length === 2 && snapshot.bodyMetrics[0].date === '2026-12-16' && snapshot.bodyMetrics[1].date === '2026-12-20', JSON.stringify(snapshot.bodyMetrics.map((m) => m.date)));
+  check(
+    'one strength session parsed: 55 min on 17 Dec',
+    snapshot.strengthSessions?.length === 1 &&
+      snapshot.strengthSessions[0].date === '2026-12-17' &&
+      snapshot.strengthSessions[0].minutes === 55,
+    JSON.stringify(snapshot.strengthSessions),
+  );
 
   const tracker = buildTracker(snapshot, '2026-12-20');
   check('range 2026-12-16 → 2026-12-20', tracker.rangeStart === '2026-12-16' && tracker.rangeEnd === '2026-12-20', `${tracker.rangeStart} → ${tracker.rangeEnd}`);
@@ -127,7 +134,7 @@ function fixtureChecks(snapshot: Snapshot): void {
   check('19th (completed) logged: calories on_target, protein target_hit', d19.logged && d19.calorieStatus === 'on_target' && d19.proteinStatus === 'target_hit', `${d19.calorieStatus}/${d19.proteinStatus}`);
   check('20th (today) logged: calories in_progress, protein in_progress', d20.logged && d20.calorieStatus === 'in_progress' && d20.proteinStatus === 'in_progress' && d20.meals.length === 1 && d20.entries.length === 2, `${d20.calorieStatus}/${d20.proteinStatus}`);
   check('16th has weight 74 kg', d16.weightKg === 74 && d16.waistCm == null && !hasScaleMetrics(d16.metric));
-  check('17th has no body metrics', d17.weightKg == null && d17.metric == null);
+  check('17th has no body metrics but 55 strength minutes', d17.weightKg == null && d17.metric == null && d17.strengthMinutes === 55, String(d17.strengthMinutes));
   check('20th has weight 73.8 kg and all scale readings', d20.weightKg === 73.8 && d20.metric != null && hasScaleMetrics(d20.metric) && d20.metric.bodyFatPct === 24.2);
 
   const m20 = snapshot.bodyMetrics.find((m) => m.date === '2026-12-20')!;
@@ -167,6 +174,36 @@ function fixtureChecks(snapshot: Snapshot): void {
   check('week avg waist null', w.avgWaistCm == null);
   check('week calorie target days 4 (today in progress not counted)', w.calorieTargetDays === 4, String(w.calorieTargetDays));
   check('week protein target days 1 (19th hit target)', w.proteinTargetDays === 1, String(w.proteinTargetDays));
+  check(
+    'week challenge 1/3 strength in progress, 55 min, one session on 17 Dec',
+    w.strengthSessions.length === 1 &&
+      w.strengthSessions[0].date === '2026-12-17' &&
+      w.strengthMinutes === 55 &&
+      w.challengeStatus === 'in_progress',
+    JSON.stringify({ sessions: w.strengthSessions, minutes: w.strengthMinutes, status: w.challengeStatus }),
+  );
+  check(
+    'currentWeek is Monday 14 Dec → Sunday 20 Dec with same challenge',
+    tracker.currentWeek.start === '2026-12-14' &&
+      tracker.currentWeek.end === '2026-12-20' &&
+      tracker.currentWeek.challengeStatus === 'in_progress',
+    `${tracker.currentWeek.start} → ${tracker.currentWeek.end}`,
+  );
+  const nextWeekTracker = buildTracker(snapshot, '2026-12-21');
+  const prevWeek = nextWeekTracker.weeks.find((x) => x.start === '2026-12-14')!;
+  check(
+    'next Monday closes 14–20 Dec as missed (1/3) and opens 21–27 Dec at 0/3 in progress',
+    prevWeek.challengeStatus === 'missed' &&
+      nextWeekTracker.currentWeek.start === '2026-12-21' &&
+      nextWeekTracker.currentWeek.end === '2026-12-27' &&
+      nextWeekTracker.currentWeek.strengthSessions.length === 0 &&
+      nextWeekTracker.currentWeek.challengeStatus === 'in_progress',
+    JSON.stringify({
+      prev: prevWeek.challengeStatus,
+      current: nextWeekTracker.currentWeek.start,
+      currentStatus: nextWeekTracker.currentWeek.challengeStatus,
+    }),
+  );
 
   check('latest weight 73.8 on 2026-12-20', snapshot.profile.weightKg === 73.8 && snapshot.profile.weightDate === '2026-12-20');
   check('height 171, age 34, male, activity 1.55', snapshot.profile.heightCm === 171 && snapshot.profile.ageYears === 34 && snapshot.profile.sex === 'Male' && snapshot.profile.activityFactor === 1.55);
@@ -243,6 +280,7 @@ function syntheticChecks(): void {
     'missing scale columns parse as null scale fields',
     snap.bodyMetrics.every((m) => !hasScaleMetrics(m) && m.bodyFatPct === null && m.scaleBmrKcal === null),
   );
+  check('missing Strength (min) column parses with no strength sessions', Array.isArray(snap.strengthSessions) && snap.strengthSessions.length === 0, JSON.stringify(snap.strengthSessions));
   check('latest weight 71 kg on 17 Dec used for BMR', snap.profile.weightKg === 71 && snap.profile.weightDate === '2026-12-17');
   const tracker = buildTracker(snap, '2026-12-19');
   const day16 = tracker.dayByDate.get('2026-12-16')!;
@@ -320,6 +358,117 @@ function syntheticChecks(): void {
   check(
     'scale series tracks newest reading',
     scaleTracker.scaleMetrics.length === 2 && scaleTracker.latestScale?.date === '2026-12-15' && scaleTracker.latestScale?.bmi === 25.5,
+  );
+
+  // Weekly strength challenge: Monday–Sunday, 3 strength workouts, one per date with Strength (min) > 0
+  const strengthWb = makeWorkbook({
+    dailySummary: [
+      ['Date', 'Calories', 'Protein (g)', 'Weight (kg)', 'Waist (cm)', 'Strength (min)'],
+      [46370, null, null, null, null, 30], // Mon 14 Dec
+      [46370, null, null, null, null, 40], // duplicate date row still counts as one workout (max minutes)
+      [46371, null, null, null, null, 45], // Tue 15 Dec
+      [46374, null, null, null, null, 20], // Fri 18 Dec
+      [46375, null, null, null, null, 0], // Sat 19 Dec: 0 does not count
+    ],
+  });
+  const strengthSnap = parseWorkbook(strengthWb, { fetchedAt: 'x', fileName: 'strength.xlsx' });
+  check(
+    'strength sessions parsed per positive date (0 ignored, duplicate date merged)',
+    strengthSnap.strengthSessions?.length === 3 &&
+      strengthSnap.strengthSessions.every((s, i) => s.date === ['2026-12-14', '2026-12-15', '2026-12-18'][i]) &&
+      strengthSnap.strengthSessions[0].minutes === 40 &&
+      strengthSnap.strengthSessions[2].minutes === 20,
+    JSON.stringify(strengthSnap.strengthSessions),
+  );
+  const strengthTracker = buildTracker(strengthSnap, '2026-12-20');
+  const challengeWeek = strengthTracker.currentWeek;
+  check(
+    'three strength sessions in Mon–Sun week pass the weekly challenge (105 min)',
+    challengeWeek.start === '2026-12-14' &&
+      challengeWeek.end === '2026-12-20' &&
+      challengeWeek.strengthSessions.length === 3 &&
+      challengeWeek.strengthMinutes === 105 &&
+      challengeWeek.challengeStatus === 'passed',
+    JSON.stringify({
+      start: challengeWeek.start,
+      count: challengeWeek.strengthSessions.length,
+      minutes: challengeWeek.strengthMinutes,
+      status: challengeWeek.challengeStatus,
+    }),
+  );
+  const strengthDay14 = strengthTracker.dayByDate.get('2026-12-14')!;
+  check(
+    'strength-only dates extend the tracked range without becoming logged days',
+    strengthTracker.rangeStart === '2026-12-14' &&
+      strengthTracker.loggedDays.length === 1 &&
+      strengthTracker.loggedDays[0].date === '2026-12-16' &&
+      !strengthDay14.logged &&
+      strengthDay14.strengthMinutes === 40 &&
+      strengthDay14.metric == null,
+    `${strengthTracker.rangeStart} / logged=${strengthTracker.loggedDays.length} / strength=${strengthDay14.strengthMinutes}`,
+  );
+
+  // Sunday vs Monday attribution: Sun 20 Dec is still the 14–20 week; Mon 21 Dec starts a fresh week
+  const boundaryWb = makeWorkbook({
+    dailySummary: [
+      ['Date', 'Calories', 'Protein (g)', 'Weight (kg)', 'Waist (cm)', 'Strength (min)'],
+      [46376, null, null, null, null, 25], // Sun 20 Dec
+      [46377, null, null, null, null, 40], // Mon 21 Dec
+      [46378, null, null, null, null, 30], // Tue 22 Dec
+    ],
+  });
+  const boundaryTracker = buildTracker(
+    parseWorkbook(boundaryWb, { fetchedAt: 'x', fileName: 'boundary.xlsx' }),
+    '2026-12-22',
+  );
+  const weekBefore = boundaryTracker.weeks.find((w) => w.start === '2026-12-14')!;
+  const weekCurrent = boundaryTracker.currentWeek;
+  check(
+    'Sunday 20 Dec counts in 14–20 Dec week (1/3 missed), Monday 21 Dec starts 21–27 Dec week (2/3 in progress)',
+    weekBefore.strengthSessions.length === 1 &&
+      weekBefore.strengthSessions[0].date === '2026-12-20' &&
+      weekBefore.challengeStatus === 'missed' &&
+      weekCurrent.start === '2026-12-21' &&
+      weekCurrent.end === '2026-12-27' &&
+      weekCurrent.strengthSessions.map((s) => s.date).join(',') === '2026-12-21,2026-12-22' &&
+      weekCurrent.strengthMinutes === 70 &&
+      weekCurrent.challengeStatus === 'in_progress',
+    JSON.stringify({
+      before: [weekBefore.start, weekBefore.strengthSessions.map((s) => s.date), weekBefore.challengeStatus],
+      current: [weekCurrent.start, weekCurrent.strengthSessions.map((s) => s.date), weekCurrent.challengeStatus],
+    }),
+  );
+  const oldCacheSnap = { ...strengthSnap, strengthSessions: undefined };
+  check(
+    'older cached snapshot without strengthSessions still builds (0/3 in progress)',
+    buildTracker(oldCacheSnap, '2026-12-20').currentWeek.strengthSessions.length === 0 &&
+      buildTracker(oldCacheSnap, '2026-12-20').currentWeek.challengeStatus === 'in_progress',
+  );
+
+  // A gap week with no meals or strength is Not started, unlike an unfinished active week (Missed)
+  const gapWb = makeWorkbook({
+    dailyTracker: [
+      ['Protein & Calorie Tracker'],
+      ['Show date', 46377, 'Calorie goal', 2000, 'Protein goal (g)', 115],
+      [],
+      ['Date', 'Meal', 'Dish (select)', 'Portions', 'Serving size', 'Calories', 'Protein (g)', 'Fibre (g)', 'Carbs (g)', 'Fat (g)'],
+      [46377, 'Breakfast', 'Roti', 1, '1 piece', 110, 3, 2, 20, 3], // Mon 21 Dec
+    ],
+    dailySummary: [
+      ['Date', 'Calories', 'Protein (g)', 'Weight (kg)', 'Waist (cm)', 'Strength (min)'],
+      [46363, null, null, null, null, 30], // Mon 7 Dec (previous week: 1/3 missed)
+      [46377, null, null, null, null, 40], // Mon 21 Dec (current week: 1/3 in progress)
+    ],
+  });
+  const gapTracker = buildTracker(parseWorkbook(gapWb, { fetchedAt: 'x', fileName: 'gap.xlsx' }), '2026-12-22');
+  const gapWeek = gapTracker.weeks.find((w) => w.start === '2026-12-14')!;
+  check(
+    'inactive past week with no meals or strength is Not started (gap week 0/3)',
+    gapWeek.end === '2026-12-20' &&
+      gapWeek.daysLogged === 0 &&
+      gapWeek.strengthSessions.length === 0 &&
+      gapWeek.challengeStatus === 'not_started',
+    JSON.stringify({ end: gapWeek.end, status: gapWeek.challengeStatus }),
   );
 
   // Broken Day Cards formulas are reported as a warning, not a parse failure

@@ -92,6 +92,17 @@ export function fmtMediumDate(iso: string): string {
   return mediumDateFmt.format(parseISODate(iso));
 }
 
+const shortDateFmt = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+});
+
+/** "Thu 17 Dec" */
+export function fmtShortDate(iso: string): string {
+  return shortDateFmt.format(parseISODate(iso));
+}
+
 /** "16 Dec" */
 export function fmtDayMonth(iso: string): string {
   return dayMonthFmt.format(parseISODate(iso));

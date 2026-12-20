@@ -1,7 +1,15 @@
 import { addDays, eachDate, endOfWeek, startOfWeek } from './date';
 import { hasScaleMetrics } from './bodyMetrics';
+import { weeklyChallengeStatus, type ChallengeStatus } from './challenge';
 import { compareMeals, type CalorieStatus, type ProteinStatus } from './status';
-import type { BodyMetric, DataWarning, Goals, LogEntry, Snapshot } from './types';
+import type {
+  BodyMetric,
+  DataWarning,
+  Goals,
+  LogEntry,
+  Snapshot,
+  StrengthSession,
+} from './types';
 
 export interface MacroTotals {
   kcal: number;
@@ -65,6 +73,8 @@ export interface DayRollup {
   waistCm: number | null;
   /** Full tracked body metric record for this date, including scale readings. */
   metric: BodyMetric | null;
+  /** Strength (min) recorded for the date, if any. Does not make the day logged. */
+  strengthMinutes: number | null;
   macroSplit: MacroSplit | null;
   warnings: DataWarning[];
 }
@@ -82,6 +92,10 @@ export interface WeekRollup {
   avgWaistCm: number | null;
   calorieTargetDays: number;
   proteinTargetDays: number;
+  /** Strength workouts inside this Monday–Sunday week, oldest first. */
+  strengthSessions: StrengthSession[];
+  strengthMinutes: number;
+  challengeStatus: ChallengeStatus;
   isCurrentWeek: boolean;
 }
 
@@ -114,6 +128,8 @@ export interface Tracker {
   loggedDays: DayRollup[];
   weeks: WeekRollup[];
   currentWeekStart: string;
+  /** The Monday–Sunday week containing today. */
+  currentWeek: WeekRollup;
   warningsByDate: Map<string, DataWarning[]>;
   warningsByEntry: Map<string, DataWarning[]>;
   dishWarnings: Map<string, DataWarning[]>;
@@ -185,6 +201,7 @@ export function emptyDay(date: string, goals: Goals, today: string): DayRollup {
     weightKg: null,
     waistCm: null,
     metric: null,
+    strengthMinutes: null,
     macroSplit: null,
     warnings: [],
   };
@@ -193,6 +210,7 @@ export function emptyDay(date: string, goals: Goals, today: string): DayRollup {
 /** Builds the whole read model (days, weeks, chart series, warning indexes) from one Snapshot. */
 export function buildTracker(snapshot: Snapshot, today: string): Tracker {
   const { goals, logEntries, bodyMetrics, warnings } = snapshot;
+  const strengthSessions = snapshot.strengthSessions ?? [];
 
   // ---- warning indexes ----
   const warningsByDate = new Map<string, DataWarning[]>();
@@ -214,14 +232,17 @@ export function buildTracker(snapshot: Snapshot, today: string): Tracker {
     dishLogCounts.set(e.dish, (dishLogCounts.get(e.dish) ?? 0) + 1);
   }
 
-  // ---- metrics by date ----
+  // ---- metrics and strength by date ----
   const metricByDate = new Map<string, BodyMetric>();
   for (const m of bodyMetrics) metricByDate.set(m.date, m);
+  const strengthByDate = new Map<string, StrengthSession>();
+  for (const s of strengthSessions) strengthByDate.set(s.date, s);
 
   // ---- range ----
   const candidates: string[] = [today];
   for (const d of entriesByDate.keys()) candidates.push(d);
   for (const d of metricByDate.keys()) candidates.push(d);
+  for (const d of strengthByDate.keys()) candidates.push(d);
   candidates.sort();
   const rangeStart = candidates[0];
   const rangeEnd = candidates[candidates.length - 1];
@@ -248,6 +269,7 @@ export function buildTracker(snapshot: Snapshot, today: string): Tracker {
       weightKg: metric?.weightKg ?? null,
       waistCm: metric?.waistCm ?? null,
       metric: metric ?? null,
+      strengthMinutes: strengthByDate.get(date)?.minutes ?? null,
       macroSplit: macroSplit(totals),
       warnings: warningsByDate.get(date) ?? [],
     };
@@ -270,6 +292,16 @@ export function buildTracker(snapshot: Snapshot, today: string): Tracker {
     const weekMetrics = [...metricByDate.values()].filter((m) => m.date >= weekStart && m.date <= weekEnd);
     const weights = weekMetrics.map((m) => m.weightKg).filter((v): v is number => v != null);
     const waists = weekMetrics.map((m) => m.waistCm).filter((v): v is number => v != null);
+    const weekStrength = [...strengthByDate.values()]
+      .filter((s) => s.date >= weekStart && s.date <= weekEnd)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const strengthMinutes = weekStrength.reduce((sum, s) => sum + s.minutes, 0);
+    const challengeStatus = weeklyChallengeStatus(
+      weekStrength.length,
+      weekEnd,
+      today,
+      weekLogged.length > 0 || weekStrength.length > 0,
+    );
 
     weeks.push({
       start: weekStart,
@@ -284,11 +316,16 @@ export function buildTracker(snapshot: Snapshot, today: string): Tracker {
       avgWaistCm: average(waists),
       calorieTargetDays: weekLogged.filter((d) => d.calorieStatus === 'on_target').length,
       proteinTargetDays: weekLogged.filter((d) => d.proteinStatus === 'target_hit').length,
+      strengthSessions: weekStrength,
+      strengthMinutes,
+      challengeStatus,
       isCurrentWeek: weekStart === currentWeekStart,
     });
     weekStart = addDays(weekStart, 7);
     guard += 1;
   }
+
+  const currentWeek = weeks.find((w) => w.isCurrentWeek) ?? weeks[weeks.length - 1];
 
   // ---- chart series ----
   const sortedMetrics = [...metricByDate.values()].sort((a, b) => a.date.localeCompare(b.date));
@@ -317,6 +354,7 @@ export function buildTracker(snapshot: Snapshot, today: string): Tracker {
     loggedDays,
     weeks,
     currentWeekStart,
+    currentWeek,
     warningsByDate,
     warningsByEntry,
     dishWarnings,

@@ -65,6 +65,14 @@ export interface Goals {
   protein: number | null;
 }
 
+/** One strength workout: a date whose Daily Summary row records Strength (min) above 0. */
+export interface StrengthSession {
+  /** Calendar date, YYYY-MM-DD. At most one session is counted per date. */
+  date: string;
+  /** Strength (min) recorded for the date, above 0. */
+  minutes: number;
+}
+
 export interface Profile {
   weightKg: number | null;
   weightDate: string | null;
@@ -108,6 +116,11 @@ export interface Snapshot {
   dishes: Dish[];
   logEntries: LogEntry[];
   bodyMetrics: BodyMetric[];
+  /**
+   * Dates with Strength (min) above 0 in Daily Summary, oldest first.
+   * Optional so cached snapshots from before the weekly challenge still render.
+   */
+  strengthSessions?: StrengthSession[];
   profile: Profile;
   warnings: DataWarning[];
 }

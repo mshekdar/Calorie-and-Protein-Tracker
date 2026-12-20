@@ -13,4 +13,4 @@ The user's scale now writes 17 body measurements to `Daily Summary` columns `AC:
 - Scale values are copied verbatim; the dashboard does not derive or normalise them. The separate **Scale BMR** reading is displayed as recorded and does not replace the BMR tab's Mifflin–St Jeor estimate in **Profile**.
 - A date with only scale readings extends the tracked date range and keeps its metrics, but is still not a **Logged Day**.
 - Weight remains the latest-weight input for the BMR estimate, and Weight/Waist continue to drive their existing weekly averages and charts.
-- Other Daily Summary fields (water, sleep, workouts, steps) remain out of scope.
+- Other Daily Summary fields (water, sleep, cardio, steps) remain out of scope; `Strength (min)` is read only for the weekly challenge (see ADR 0005).
