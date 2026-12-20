@@ -164,6 +164,7 @@ function fixtureChecks(snapshot: Snapshot): void {
 
   const w = tracker.weeks.find((x) => x.start === '2026-12-14')!;
   check('week of 14 Dec exists, is current week', !!w && w.isCurrentWeek && w.end === '2026-12-20');
+  check('week average range ends yesterday (19 Dec)', w.averageEnd === '2026-12-19', String(w.averageEnd));
   check('week days logged 5', w.daysLogged === 5, String(w.daysLogged));
   check('week avg kcal 1745.7058 (today excluded)', approx(w.avgKcal, 6982.823333333334 / 4, 1e-6), String(w.avgKcal));
   check('week avg protein 97.0748 (today excluded)', approx(w.avgProtein, 97.07475, 1e-6), String(w.avgProtein));
@@ -494,7 +495,8 @@ function syntheticChecks(): void {
   const avgWeek = avgTracker.currentWeek;
   check(
     'current week averages exclude today for nutrients and body metrics',
-    avgWeek.daysLogged === 3 &&
+    avgWeek.averageEnd === '2026-12-19' &&
+      avgWeek.daysLogged === 3 &&
       approx(avgWeek.avgKcal, 330) &&
       approx(avgWeek.avgProtein, 9) &&
       approx(avgWeek.avgFibre, 6) &&
@@ -507,11 +509,19 @@ function syntheticChecks(): void {
   const nextDayAvgWeek = buildTracker(avgSnap, '2026-12-21').weeks.find((x) => x.start === '2026-12-14')!;
   check(
     'once the day is past, its nutrients and body metrics return to the week average',
-    nextDayAvgWeek.daysLogged === 3 &&
+    nextDayAvgWeek.averageEnd === '2026-12-20' &&
+      nextDayAvgWeek.daysLogged === 3 &&
       approx(nextDayAvgWeek.avgKcal, 770 / 3, 1e-6) &&
       approx(nextDayAvgWeek.avgWeightKg, 217 / 3, 1e-6) &&
       approx(nextDayAvgWeek.avgWaistCm, 234 / 3, 1e-6),
     JSON.stringify({ days: nextDayAvgWeek.daysLogged, kcal: nextDayAvgWeek.avgKcal, weight: nextDayAvgWeek.avgWeightKg, waist: nextDayAvgWeek.avgWaistCm }),
+  );
+
+  const mondayWeek = buildTracker(avgSnap, '2026-12-21').currentWeek;
+  check(
+    'Monday current week has no average range until a day completes',
+    mondayWeek.averageEnd == null && mondayWeek.avgKcal == null && mondayWeek.avgWeightKg == null,
+    String(mondayWeek.averageEnd),
   );
 
   // Broken Day Cards formulas are reported as a warning, not a parse failure

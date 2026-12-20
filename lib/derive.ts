@@ -82,6 +82,8 @@ export interface DayRollup {
 export interface WeekRollup {
   start: string;
   end: string;
+  /** Last date included in weekly averages: yesterday for the current week, null before any completed day. */
+  averageEnd: string | null;
   daysLogged: number;
   avgKcal: number | null;
   avgProtein: number | null;
@@ -307,9 +309,13 @@ export function buildTracker(snapshot: Snapshot, today: string): Tracker {
       weekLogged.length > 0 || weekStrength.length > 0,
     );
 
+    const isCurrentWeek = weekStart === currentWeekStart;
+    const averageEnd = isCurrentWeek ? (today > weekStart ? addDays(today, -1) : null) : weekEnd;
+
     weeks.push({
       start: weekStart,
       end: weekEnd,
+      averageEnd,
       daysLogged: weekLogged.length,
       avgKcal: average(weekLoggedPast.map((d) => d.totals.kcal)),
       avgProtein: average(weekLoggedPast.map((d) => d.totals.protein)),
@@ -323,7 +329,7 @@ export function buildTracker(snapshot: Snapshot, today: string): Tracker {
       strengthSessions: weekStrength,
       strengthMinutes,
       challengeStatus,
-      isCurrentWeek: weekStart === currentWeekStart,
+      isCurrentWeek,
     });
     weekStart = addDays(weekStart, 7);
     guard += 1;

@@ -89,7 +89,7 @@ _Avoid_: Body composition report, smart-scale data
 One date's **Daily Total**, statuses and **Tracked Body Metrics** combined.
 
 **Logged Day average**:
-The mean of a nutrient over the past **Logged Days** in a **Week**, excluding **Today** (the current running day). Weight and waist averages use only past dates that recorded them, even if not a **Logged Day**.
+The mean of a nutrient over the past **Logged Days** in a **Week**, excluding **Today** (the current running day). Weight and waist averages use only past dates that recorded them, even if not a **Logged Day**. The current week's displayed range ends yesterday, so it matches the completed days averaged (or shows just the week's Monday until a day completes).
 
 ## Profile & derivation
 
