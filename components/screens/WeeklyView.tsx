@@ -150,11 +150,12 @@ export function WeeklyView() {
             </table>
           </div>
           <p className="border-t border-border px-3 py-2 text-[11px] leading-relaxed text-muted-fg">
-            Averages use logged days only; weight and waist averages use whichever dates recorded them (even if no meals
-            were logged). Target days count logged days with calorie status On target (completed days only) or protein
-            status Target hit; a day still in progress is not counted for calories until the day is over. The weekly
-            challenge counts one strength workout per date with Strength (min) above 0 in Daily Summary; 3 pass a
-            Monday–Sunday week, weeks stay In progress through Sunday, and unfinished past weeks are Missed.
+            Averages use logged days only and exclude Today while it is still in progress, so they reflect completed past
+            days; weight and waist averages use past dates that recorded them (even if no meals were logged). Target days
+            count logged days with calorie status On target (completed days only) or protein status Target hit; a day still
+            in progress is not counted for calories until the day is over. The weekly challenge counts one strength workout
+            per date with Strength (min) above 0 in Daily Summary; 3 pass a Monday–Sunday week, weeks stay In progress
+            through Sunday, and unfinished past weeks are Missed.
           </p>
         </Panel>
       )}

@@ -289,7 +289,11 @@ export function buildTracker(snapshot: Snapshot, today: string): Tracker {
     const weekEnd = endOfWeek(weekStart);
     const weekDays = days.filter((d) => d.date >= weekStart && d.date <= weekEnd);
     const weekLogged = weekDays.filter((d) => d.logged);
-    const weekMetrics = [...metricByDate.values()].filter((m) => m.date >= weekStart && m.date <= weekEnd);
+    // Averages only use completed past days; today is still in progress.
+    const weekLoggedPast = weekLogged.filter((d) => d.date < today);
+    const weekMetrics = [...metricByDate.values()].filter(
+      (m) => m.date >= weekStart && m.date <= weekEnd && m.date < today,
+    );
     const weights = weekMetrics.map((m) => m.weightKg).filter((v): v is number => v != null);
     const waists = weekMetrics.map((m) => m.waistCm).filter((v): v is number => v != null);
     const weekStrength = [...strengthByDate.values()]
@@ -307,11 +311,11 @@ export function buildTracker(snapshot: Snapshot, today: string): Tracker {
       start: weekStart,
       end: weekEnd,
       daysLogged: weekLogged.length,
-      avgKcal: average(weekLogged.map((d) => d.totals.kcal)),
-      avgProtein: average(weekLogged.map((d) => d.totals.protein)),
-      avgFibre: average(weekLogged.map((d) => d.totals.fibre)),
-      avgCarbs: average(weekLogged.map((d) => d.totals.carbs)),
-      avgFat: average(weekLogged.map((d) => d.totals.fat)),
+      avgKcal: average(weekLoggedPast.map((d) => d.totals.kcal)),
+      avgProtein: average(weekLoggedPast.map((d) => d.totals.protein)),
+      avgFibre: average(weekLoggedPast.map((d) => d.totals.fibre)),
+      avgCarbs: average(weekLoggedPast.map((d) => d.totals.carbs)),
+      avgFat: average(weekLoggedPast.map((d) => d.totals.fat)),
       avgWeightKg: average(weights),
       avgWaistCm: average(waists),
       calorieTargetDays: weekLogged.filter((d) => d.calorieStatus === 'on_target').length,

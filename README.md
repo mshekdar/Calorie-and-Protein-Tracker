@@ -9,7 +9,7 @@ A read-only Next.js dashboard for a personal nutrition workbook stored in OneDri
 | `/` | **Day View** — calories vs goal, protein vs goal, macro tiles and split, meals with portions/servings, weight & waist, grouped scale readings for that date, and (within the current week) a compact **Weekly challenge** strip. Strength minutes recorded for the date are shown too. Navigate by date with `?date=YYYY-MM-DD`. |
 | `/history` | Every date in the tracked range, newest first, with totals, statuses and recorded weight/waist, plus a dated **Scale measurements** section with the readings grouped by body system. |
 | `/day-cards` | One rebuilt card per logged day — the broken `Day Cards` tab is never read; body metrics include weight/waist and body fat & muscle mass when recorded. |
-| `/weekly` | Monday–Sunday rollups: logged days, averages and target-day counts, plus the **Weekly challenge**: 3 strength workouts per week with progress, status, logged sessions and every week's result. |
+| `/weekly` | Monday–Sunday rollups: logged days, averages (past days only; Today excluded while in progress) and target-day counts, plus the **Weekly challenge**: 3 strength workouts per week with progress, status, logged sessions and every week's result. |
 | `/trends` | Weight, calories vs goal, protein vs goal, and waist line charts, plus a selectable body-measurement chart for every scale reading. |
 | `/dishes` | The Dish Catalog with search, category filter, sorting, protein density and warnings. |
 | `/profile` | BMR/TDEE/energy balance, latest scale reading, sync status, workbook source, and Data Health warnings. |
@@ -36,7 +36,7 @@ A read-only Next.js dashboard for a personal nutrition workbook stored in OneDri
 - **Scale readings** (body fat %, BMI, fat mass, muscle rate/mass, skeletal muscle %, bone mass, protein %, protein mass, body water %, water weight, subcutaneous fat %, visceral fat, body age, scale BMR, fat-free mass, ideal body weight) are copied verbatim from optional Daily Summary columns and shown on Day View, History, Trends, Day Cards and Profile.
 - **Calorie Status**: On target (at or below goal), Over, In progress (today, at or below goal), Not logged, No goal.
 - **Protein Status**: Target hit (at or above goal), Short, In progress (today, below goal), Not logged, No goal.
-- **Week target days** count logged days with Calorie Status On target (today not counted while in progress) or Protein Status Target hit.
+- **Week target days** count logged days with Calorie Status On target (today not counted while in progress) or Protein Status Target hit. **Weekly averages** (calories, macros, weight, waist) include only completed past days and exclude today while it is still in progress.
 - Missing dish → saved row values are kept with a warning; unknown meal labels are kept after Dinner with a warning; duplicate dish names use the first row with a warning; dishes whose stated calories differ from `4P + 4C + 9F` by more than 15% get a warning.
 - `BMR` uses Mifflin–St Jeor with the most recent weight recorded in `Daily Summary` (even if no meals were logged that day); `TDEE = BMR × activity factor`; energy balance = calorie goal − TDEE.
 - Source formulas and ignored tabs are documented in [`docs/adr/`](docs/adr/) and [`GLOSSARY.md`](GLOSSARY.md).

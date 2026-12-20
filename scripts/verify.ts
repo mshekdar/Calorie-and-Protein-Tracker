@@ -165,12 +165,12 @@ function fixtureChecks(snapshot: Snapshot): void {
   const w = tracker.weeks.find((x) => x.start === '2026-12-14')!;
   check('week of 14 Dec exists, is current week', !!w && w.isCurrentWeek && w.end === '2026-12-20');
   check('week days logged 5', w.daysLogged === 5, String(w.daysLogged));
-  check('week avg kcal 1500.5647', approx(w.avgKcal, 7502.823333333334 / 5, 1e-6), String(w.avgKcal));
-  check('week avg protein 83.1198', approx(w.avgProtein, 83.1198, 1e-6), String(w.avgProtein));
-  check('week avg fibre 21.0535', approx(w.avgFibre, 21.053466666666668, 1e-6), String(w.avgFibre));
-  check('week avg carbs 186.6927', approx(w.avgCarbs, 186.69273333333334, 1e-6), String(w.avgCarbs));
-  check('week avg fat 47.1025', approx(w.avgFat, 47.10253333333334, 1e-6), String(w.avgFat));
-  check('week avg weight 73.9', approx(w.avgWeightKg, 73.9));
+  check('week avg kcal 1745.7058 (today excluded)', approx(w.avgKcal, 6982.823333333334 / 4, 1e-6), String(w.avgKcal));
+  check('week avg protein 97.0748 (today excluded)', approx(w.avgProtein, 97.07475, 1e-6), String(w.avgProtein));
+  check('week avg fibre 24.8168 (today excluded)', approx(w.avgFibre, 99.26733333333334 / 4, 1e-6), String(w.avgFibre));
+  check('week avg carbs 215.4909 (today excluded)', approx(w.avgCarbs, 861.9636666666667 / 4, 1e-6), String(w.avgCarbs));
+  check('week avg fat 55.3657 (today excluded)', approx(w.avgFat, 221.46266666666666 / 4, 1e-6), String(w.avgFat));
+  check('week avg weight 74 (today 73.8 excluded)', approx(w.avgWeightKg, 74));
   check('week avg waist null', w.avgWaistCm == null);
   check('week calorie target days 4 (today in progress not counted)', w.calorieTargetDays === 4, String(w.calorieTargetDays));
   check('week protein target days 1 (19th hit target)', w.proteinTargetDays === 1, String(w.proteinTargetDays));
@@ -469,6 +469,49 @@ function syntheticChecks(): void {
       gapWeek.strengthSessions.length === 0 &&
       gapWeek.challengeStatus === 'not_started',
     JSON.stringify({ end: gapWeek.end, status: gapWeek.challengeStatus }),
+  );
+
+  // Weekly averages exclude Today while it is running; past weeks include every day once it is over
+  const avgWb = makeWorkbook({
+    dailyTracker: [
+      ['Protein & Calorie Tracker'],
+      ['Show date', 46376, 'Calorie goal', 2000, 'Protein goal (g)', 115],
+      [],
+      ['Date', 'Meal', 'Dish (select)', 'Portions', 'Serving size', 'Calories', 'Protein (g)', 'Fibre (g)', 'Carbs (g)', 'Fat (g)'],
+      [46370, 'Breakfast', 'Roti', 2, '1 piece', 220, 6, 4, 40, 6], // Mon 14 Dec
+      [46371, 'Breakfast', 'Roti', 4, '1 piece', 440, 12, 8, 80, 12], // Tue 15 Dec
+      [46376, 'Breakfast', 'Roti', 1, '1 piece', 110, 3, 2, 20, 3], // Sun 20 Dec (today)
+    ],
+    dailySummary: [
+      ['Date', 'Calories', 'Protein (g)', 'Weight (kg)', 'Waist (cm)'],
+      [46370, 220, 6, 70, 80],
+      [46371, 440, 12, 72, 78],
+      [46376, 110, 3, 75, 76],
+    ],
+  });
+  const avgSnap = parseWorkbook(avgWb, { fetchedAt: 'x', fileName: 'averages.xlsx' });
+  const avgTracker = buildTracker(avgSnap, '2026-12-20');
+  const avgWeek = avgTracker.currentWeek;
+  check(
+    'current week averages exclude today for nutrients and body metrics',
+    avgWeek.daysLogged === 3 &&
+      approx(avgWeek.avgKcal, 330) &&
+      approx(avgWeek.avgProtein, 9) &&
+      approx(avgWeek.avgFibre, 6) &&
+      approx(avgWeek.avgCarbs, 60) &&
+      approx(avgWeek.avgFat, 9) &&
+      approx(avgWeek.avgWeightKg, 71) &&
+      approx(avgWeek.avgWaistCm, 79),
+    JSON.stringify({ days: avgWeek.daysLogged, kcal: avgWeek.avgKcal, weight: avgWeek.avgWeightKg, waist: avgWeek.avgWaistCm }),
+  );
+  const nextDayAvgWeek = buildTracker(avgSnap, '2026-12-21').weeks.find((x) => x.start === '2026-12-14')!;
+  check(
+    'once the day is past, its nutrients and body metrics return to the week average',
+    nextDayAvgWeek.daysLogged === 3 &&
+      approx(nextDayAvgWeek.avgKcal, 770 / 3, 1e-6) &&
+      approx(nextDayAvgWeek.avgWeightKg, 217 / 3, 1e-6) &&
+      approx(nextDayAvgWeek.avgWaistCm, 234 / 3, 1e-6),
+    JSON.stringify({ days: nextDayAvgWeek.daysLogged, kcal: nextDayAvgWeek.avgKcal, weight: nextDayAvgWeek.avgWeightKg, waist: nextDayAvgWeek.avgWaistCm }),
   );
 
   // Broken Day Cards formulas are reported as a warning, not a parse failure
