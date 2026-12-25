@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   CalendarRange,
+  Dumbbell,
   Flame,
   History,
   LayoutDashboard,
@@ -37,6 +38,7 @@ const NAV: NavItem[] = [
   { href: '/history', label: 'History', shortLabel: 'History', icon: History },
   { href: '/day-cards', label: 'Day Cards', shortLabel: 'Cards', icon: LayoutGrid },
   { href: '/weekly', label: 'Weekly', shortLabel: 'Weekly', icon: CalendarRange },
+  { href: '/workouts', label: 'Workouts', shortLabel: 'Workouts', icon: Dumbbell },
   { href: '/trends', label: 'Trends', shortLabel: 'Trends', icon: TrendingUp },
   { href: '/dishes', label: 'Dishes', shortLabel: 'Dishes', icon: UtensilsCrossed },
   { href: '/profile', label: 'Profile & Sync', shortLabel: 'Profile', icon: UserRound },
@@ -260,6 +262,8 @@ function CachedBanner() {
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() || '/';
   const { snapshot, tracker, loading, error } = useSnapshot();
+  // The Workouts mockup renders from sample data, so it should not wait for the workbook snapshot.
+  const rendersWithoutSnapshot = isActive(pathname, '/workouts');
 
   return (
     <div className="flex min-h-dvh bg-bg text-fg">
@@ -310,7 +314,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span className="truncate text-sm font-semibold">Calorie &amp; Protein</span>
             </div>
             <p className="hidden text-xs text-muted-fg lg:block">
-              Read-only view of one OneDrive workbook · meals, macros, body measurements &amp; weekly challenge
+              Read-only view of one OneDrive workbook · meals, macros, body measurements, workouts &amp; weekly
+              challenge
             </p>
             <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <SyncPill />
@@ -321,7 +326,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         </header>
 
         <main className="mx-auto w-full max-w-[1440px] flex-1 px-3 py-4 pb-24 sm:px-6 sm:py-5 lg:pb-8 xl:px-8">
-          {snapshot && tracker ? (
+          {rendersWithoutSnapshot ? (
+            <>
+              {snapshot && tracker ? <CachedBanner /> : null}
+              {children}
+            </>
+          ) : snapshot && tracker ? (
             <>
               <CachedBanner />
               {children}
@@ -338,7 +348,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         aria-label="Primary"
         className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
-        <ul className="grid grid-cols-7">
+        <ul className="grid grid-cols-8">
           {NAV.map((item) => {
             const active = isActive(pathname, item.href);
             const Icon = item.icon;

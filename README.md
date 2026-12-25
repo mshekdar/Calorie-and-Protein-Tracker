@@ -10,6 +10,7 @@ A read-only Next.js dashboard for a personal nutrition workbook stored in OneDri
 | `/history` | Every date in the tracked range, newest first, with totals, statuses and recorded weight/waist, plus a dated **Scale measurements** section with the readings grouped by body system. |
 | `/day-cards` | One rebuilt card per logged day — the broken `Day Cards` tab is never read; body metrics include weight/waist and body fat & muscle mass when recorded. |
 | `/weekly` | Monday–Sunday rollups: logged days, averages and target-day counts, plus the **Weekly challenge**: 3 strength workouts per week with progress, status, logged sessions and every week's result. |
+| `/workouts` | **Workouts (mockup)** — a sample week of strength, cardio and mobility sessions with an exercise breakdown, weekly step goal, daily steps chart and selected workout detail. Renders from local sample data only; nothing is read from or written to the workbook yet. |
 | `/trends` | Weight, calories vs goal, protein vs goal, and waist line charts, plus a selectable body-measurement chart for every scale reading. |
 | `/dishes` | The Dish Catalog with search, category filter, sorting, protein density and warnings. |
 | `/profile` | BMR/TDEE/energy balance, latest scale reading, sync status, workbook source, and Data Health warnings. |
@@ -18,7 +19,7 @@ A read-only Next.js dashboard for a personal nutrition workbook stored in OneDri
 
 - **No writes, no OAuth.** The server only downloads the workbook through its existing OneDrive share link.
 - **Share link stays server-side.** It lives only in the server's `SHARE_URL` environment variable (and a git-ignored `.env.local` for local development). It is never sent to the browser or committed to the repository.
-- **No workbook data in the repository.** Everything on screen is parsed at request time from the live file.
+- **No workbook data in the repository.** Everything on screen is parsed at request time from the live file. The exception is `/workouts`, an explicitly labelled mockup that uses fixed sample data so the layout can be previewed before workout and step tracking is wired up.
 - **Browser cache is a fallback only.** The last good Snapshot is kept in `localStorage` and shown, clearly labelled `Cached from …`, only when a live refresh fails. If there is no cache, an error screen with Retry is shown.
 
 ## How it works
@@ -81,3 +82,4 @@ The repository is linked to the Vercel project `calorie-and-protein-tracker` (Ho
 - [`docs/adr/0003-server-only-share-link-and-vercel-auth.md`](docs/adr/0003-server-only-share-link-and-vercel-auth.md) — link secrecy and deployment protection
 - [`docs/adr/0004-show-scale-body-measurements.md`](docs/adr/0004-show-scale-body-measurements.md) — scale body measurements and where they appear
 - [`docs/adr/0005-weekly-strength-challenge.md`](docs/adr/0005-weekly-strength-challenge.md) — Monday–Sunday weekly challenge of 3 strength workouts
+- [`docs/adr/0006-workouts-and-steps-mockup.md`](docs/adr/0006-workouts-and-steps-mockup.md) — sample-data Workouts and steps mockup at `/workouts`
