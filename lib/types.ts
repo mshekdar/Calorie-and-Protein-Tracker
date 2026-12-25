@@ -63,6 +63,8 @@ export interface BodyMetric extends ScaleMetrics {
 export interface Goals {
   calories: number | null;
   protein: number | null;
+  /** Weekly steps challenge goal read from Weekly Summary, when present. */
+  stepsPerWeek?: number | null;
 }
 
 /** One strength workout: a date whose Daily Summary row records Strength (min) above 0. */
@@ -71,6 +73,20 @@ export interface StrengthSession {
   date: string;
   /** Strength (min) recorded for the date, above 0. */
   minutes: number;
+}
+
+/** Activity columns recorded per date on Daily Summary. All are optional and read by header. */
+export interface DailyActivity {
+  date: string;
+  strengthMin: number | null;
+  cardioMin: number | null;
+  steps: number | null;
+  totalBurnedKcal: number | null;
+  activeMin: number | null;
+  workoutDurationMin: number | null;
+  workoutCaloriesKcal: number | null;
+  avgHeartRateBpm: number | null;
+  activityCaloriesKcal: number | null;
 }
 
 export interface Profile {
@@ -121,6 +137,11 @@ export interface Snapshot {
    * Optional so cached snapshots from before the weekly challenge still render.
    */
   strengthSessions?: StrengthSession[];
+  /**
+   * Per-date Daily Summary activity fields (strength, cardio, steps, workout totals), oldest first.
+   * Optional so cached snapshots from before the Workouts screen still render.
+   */
+  activityDays?: DailyActivity[];
   profile: Profile;
   warnings: DataWarning[];
 }

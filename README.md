@@ -10,7 +10,7 @@ A read-only Next.js dashboard for a personal nutrition workbook stored in OneDri
 | `/history` | Every date in the tracked range, newest first, with totals, statuses and recorded weight/waist, plus a dated **Scale measurements** section with the readings grouped by body system. |
 | `/day-cards` | One rebuilt card per logged day — the broken `Day Cards` tab is never read; body metrics include weight/waist and body fat & muscle mass when recorded. |
 | `/weekly` | Monday–Sunday rollups: logged days, averages and target-day counts, plus the **Weekly challenge**: 3 strength workouts per week with progress, status, logged sessions and every week's result. |
-| `/workouts` | **Workouts (mockup)** — a sample week of strength, cardio and mobility sessions with an exercise breakdown, weekly step goal, daily steps chart and selected workout detail. Renders from local sample data only; nothing is read from or written to the workbook yet. |
+| `/workouts` | **Workouts** — the current Monday–Sunday week's activity from `Daily Summary`: daily steps chart and weekly step goal (from `Weekly Summary`), strength/cardio sessions with recorded duration, calories, heart rate and activity totals, plus the weekly strength challenge. Read-only from the workbook. |
 | `/trends` | Weight, calories vs goal, protein vs goal, and waist line charts, plus a selectable body-measurement chart for every scale reading. |
 | `/dishes` | The Dish Catalog with search, category filter, sorting, protein density and warnings. |
 | `/profile` | BMR/TDEE/energy balance, latest scale reading, sync status, workbook source, and Data Health warnings. |
@@ -19,13 +19,13 @@ A read-only Next.js dashboard for a personal nutrition workbook stored in OneDri
 
 - **No writes, no OAuth.** The server only downloads the workbook through its existing OneDrive share link.
 - **Share link stays server-side.** It lives only in the server's `SHARE_URL` environment variable (and a git-ignored `.env.local` for local development). It is never sent to the browser or committed to the repository.
-- **No workbook data in the repository.** Everything on screen is parsed at request time from the live file. The exception is `/workouts`, an explicitly labelled mockup that uses fixed sample data so the layout can be previewed before workout and step tracking is wired up.
+- **No workbook data in the repository.** Everything on screen is parsed at request time from the live file.
 - **Browser cache is a fallback only.** The last good Snapshot is kept in `localStorage` and shown, clearly labelled `Cached from …`, only when a live refresh fails. If there is no cache, an error screen with Retry is shown.
 
 ## How it works
 
 1. `GET /api/snapshot` (Node.js runtime, `no-store`) downloads the workbook server-side. It follows the OneDrive share redirect chain, derives the `download.aspx` URL and returns the `.xlsx` bytes; it retries transient failures.
-2. `lib/parseWorkbook.ts` reads four tabs with SheetJS — `Dish Master`, `Daily Tracker`, `Daily Summary`, `BMR` — and emits a **Snapshot**. Log entries are recomputed from the current Dish Catalog, so edited dish rows flow through automatically. On `Daily Summary`, scale readings in columns `AC:AS` are read as optional body metrics, and `Strength (min)` is read as an optional strength workout per date; older workbooks without those columns still parse.
+2. `lib/parseWorkbook.ts` reads four tabs with SheetJS — `Dish Master`, `Daily Tracker`, `Daily Summary`, `BMR` — and emits a **Snapshot**. Log entries are recomputed from the current Dish Catalog, so edited dish rows flow through automatically. On `Daily Summary`, scale readings in columns `AC:AS` are read as optional body metrics, and the activity columns (strength, cardio, steps, total burned, active time, workout duration/calories, average heart rate, activity calories) are read by header into per-date activity rows. The optional `Weekly Summary` tab supplies the steps-per-week goal from its “Cardio challenge: steps per week” cell. Older workbooks without those columns still parse.
 3. `lib/derive.ts` builds the read model in the browser from the Snapshot and the current goals: days, statuses, weekly rollups, chart series and warning indexes.
 4. `components/SnapshotProvider.tsx` fetches once on load, re-checks on tab focus/visibility only when the last live fetch is older than 5 minutes, and offers manual Refresh. It does not poll.
 
@@ -34,6 +34,7 @@ A read-only Next.js dashboard for a personal nutrition workbook stored in OneDri
 - Dates use browser-local `YYYY-MM-DD`; weeks run Monday–Sunday.
 - **Logged Day** = a date with at least one log entry. Weight, waist, scale readings or a strength workout alone do not make a day logged.
 - **Weekly Challenge**: 3 **Strength Workouts** per Monday–Sunday week. One workout counts per date whose `Daily Summary` row has `Strength (min)` above 0 (matching the workbook's weekly formula); a duplicate date still counts once. Passed at 3 or more; In progress through Sunday of the current week; Missed for an unfinished past week with activity, or Not started for an inactive week. The dashboard recomputes it read-only rather than reading `Weekly Summary`.
+- **Workouts & steps**: `/workouts` shows the current Monday–Sunday week built only from recorded `Daily Summary` activity rows. A session exists on a date with Strength (min), Cardio (min) or Workout duration (min) above 0; its detail tiles show only the activity fields actually recorded for that date. Steps use the `Steps` column, and the weekly goal is `Cardio challenge: steps per week` from `Weekly Summary` (daily goal = weekly goal ÷ 7). Missing columns or dates show empty states, never sample values.
 - **Scale readings** (body fat %, BMI, fat mass, muscle rate/mass, skeletal muscle %, bone mass, protein %, protein mass, body water %, water weight, subcutaneous fat %, visceral fat, body age, scale BMR, fat-free mass, ideal body weight) are copied verbatim from optional Daily Summary columns and shown on Day View, History, Trends, Day Cards and Profile.
 - **Calorie Status**: On target (at or below goal), Over, In progress (today, at or below goal), Not logged, No goal.
 - **Protein Status**: Target hit (at or above goal), Short, In progress (today, below goal), Not logged, No goal.
@@ -82,4 +83,4 @@ The repository is linked to the Vercel project `calorie-and-protein-tracker` (Ho
 - [`docs/adr/0003-server-only-share-link-and-vercel-auth.md`](docs/adr/0003-server-only-share-link-and-vercel-auth.md) — link secrecy and deployment protection
 - [`docs/adr/0004-show-scale-body-measurements.md`](docs/adr/0004-show-scale-body-measurements.md) — scale body measurements and where they appear
 - [`docs/adr/0005-weekly-strength-challenge.md`](docs/adr/0005-weekly-strength-challenge.md) — Monday–Sunday weekly challenge of 3 strength workouts
-- [`docs/adr/0006-workouts-and-steps-mockup.md`](docs/adr/0006-workouts-and-steps-mockup.md) — sample-data Workouts and steps mockup at `/workouts`
+- [`docs/adr/0006-workouts-and-steps.md`](docs/adr/0006-workouts-and-steps.md) — reading workouts and steps from the workbook at `/workouts`

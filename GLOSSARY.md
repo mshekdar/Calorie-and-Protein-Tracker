@@ -79,7 +79,19 @@ A Monday-to-Sunday span, labelled by its Monday. Both weekly rollups and the **W
 
 **Tracked Body Metrics**:
 The body measurements shown for a date: **Weight** in kg and **Waist** in cm, plus any **Scale Readings** recorded for that date. Weight and waist drive their own charts and weekly averages; scale readings are shown as recorded without derived calculations.
-_Avoid_: Wellness metrics (water, sleep, cardio, steps and other Daily Summary fields stay out of scope; `Strength (min)` is read only for the **Weekly Challenge**)
+_Avoid_: Wellness metrics (water, sleep and other unshown Daily Summary fields stay out of scope; `Strength (min)` feeds the **Weekly Challenge** and the **Workouts** screen, and activity columns feed **Workouts**)
+
+**Activity Day**:
+One date's optional `Daily Summary` activity row: strength minutes, cardio minutes, steps, total burned, active time, workout duration, workout calories, average heart rate and activity calories. A date with no recorded activity has no Activity Day.
+_Avoid_: Workout row, exercise log
+
+**Workout Session**:
+A date whose `Daily Summary` row records `Strength (min)`, `Cardio (min)` or `Workout duration (min)` above 0. One session per date; a strength session is also a **Strength Session** for the **Weekly Challenge**.
+_Avoid_: Workout log, exercise
+
+**Weekly Step Goal**:
+The steps-per-week target read from the `Cardio challenge: steps per week` cell on `Weekly Summary`. The daily goal shown on **Workouts** is the weekly goal divided by 7.
+_Avoid_: Daily step target (derived, not stored separately)
 
 **Scale Readings**:
 The optional body measurements written by the scale to `Daily Summary` (columns `AC:AS`): body fat, BMI, fat mass, muscle rate and mass, skeletal muscle, bone mass, protein and protein mass, body water and water weight, subcutaneous fat, visceral fat, body age, scale BMR, fat-free mass and ideal body weight. A date with only a Scale Reading is tracked but is not a **Logged Day**.

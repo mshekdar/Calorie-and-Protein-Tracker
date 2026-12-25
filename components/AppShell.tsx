@@ -262,8 +262,6 @@ function CachedBanner() {
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() || '/';
   const { snapshot, tracker, loading, error } = useSnapshot();
-  // The Workouts mockup renders from sample data, so it should not wait for the workbook snapshot.
-  const rendersWithoutSnapshot = isActive(pathname, '/workouts');
 
   return (
     <div className="flex min-h-dvh bg-bg text-fg">
@@ -326,12 +324,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </header>
 
         <main className="mx-auto w-full max-w-[1440px] flex-1 px-3 py-4 pb-24 sm:px-6 sm:py-5 lg:pb-8 xl:px-8">
-          {rendersWithoutSnapshot ? (
-            <>
-              {snapshot && tracker ? <CachedBanner /> : null}
-              {children}
-            </>
-          ) : snapshot && tracker ? (
+          {snapshot && tracker ? (
             <>
               <CachedBanner />
               {children}

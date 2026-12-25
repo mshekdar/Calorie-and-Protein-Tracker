@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
   Activity,
@@ -14,38 +14,40 @@ import {
   Footprints,
   HeartPulse,
   Info,
-  Moon,
   Target,
   Timer,
   type LucideIcon,
 } from 'lucide-react';
-import { fmtDayMonth, fmtInt, fmtMediumDate, fmtWeekRange, fmtWeekday } from '@/lib/format';
+import {
+  CHALLENGE_STATUS_LABEL,
+  challengeStatusTone,
+} from '@/lib/challenge';
+import {
+  fmtBody,
+  fmtDayMonth,
+  fmtInt,
+  fmtMediumDate,
+  fmtWeekRange,
+  fmtWeekday,
+} from '@/lib/format';
 import type { Tone } from '@/lib/status';
 import {
-  MOCK_STEP_DAYS,
-  MOCK_STEP_GOAL,
-  MOCK_WEEK,
-  MOCK_WORKOUTS,
+  buildWorkoutWeek,
   stepStatus,
-  summarizeMockWeek,
-  type MockStepDay,
-  type MockWorkout,
-  type WorkoutIntensity,
-  type WorkoutKind,
-} from '@/lib/workoutMock';
+  type WorkoutSession,
+  type WorkoutSessionKind,
+  type WorkoutWeekDay,
+  type WorkoutWeekSummary,
+} from '@/lib/workouts';
+import { useTrackerData } from '@/components/SnapshotProvider';
 import { WorkoutStepsChart } from '@/components/WorkoutStepsChart';
 import {
   Badge,
+  EmptyState,
   PageHeader,
   Panel,
   ProgressBar,
   btnSecondary,
-  tableClass,
-  tdClass,
-  tdNumClass,
-  thClass,
-  thNumClass,
-  theadClass,
 } from '@/components/ui';
 
 interface KindMeta {
@@ -55,7 +57,7 @@ interface KindMeta {
   tone: Tone;
 }
 
-const KIND_META: Record<WorkoutKind, KindMeta> = {
+const KIND_META: Record<WorkoutSessionKind, KindMeta> = {
   strength: {
     label: 'Strength',
     icon: Dumbbell,
@@ -68,37 +70,19 @@ const KIND_META: Record<WorkoutKind, KindMeta> = {
     tile: 'border-accent/50 bg-accent/10 text-warn-text',
     tone: 'warn',
   },
-  mobility: {
-    label: 'Mobility',
+  mixed: {
+    label: 'Strength + Cardio',
     icon: Activity,
+    tile: 'border-primary/40 bg-primary/10 text-primary-text',
+    tone: 'info',
+  },
+  workout: {
+    label: 'Workout',
+    icon: Timer,
     tile: 'border-primary/30 bg-muted text-primary-text',
     tone: 'info',
   },
-  rest: {
-    label: 'Rest',
-    icon: Moon,
-    tile: 'border-border bg-muted text-muted-fg',
-    tone: 'muted',
-  },
 };
-
-const INTENSITY_TONE: Record<WorkoutIntensity, Tone> = {
-  Low: 'muted',
-  Moderate: 'info',
-  High: 'warn',
-};
-
-const SUMMARY = summarizeMockWeek();
-
-const LOGGED_WORKOUTS = MOCK_WORKOUTS.filter((w) => w.status === 'done');
-
-const PLANNED_WORKOUTS = MOCK_WORKOUTS.filter((w) => w.status === 'planned');
-
-const TODAY_WORKOUT = MOCK_WORKOUTS.find(
-  (w) => w.status === 'done' && w.date === MOCK_WEEK.today,
-);
-
-const DEFAULT_WORKOUT_ID = TODAY_WORKOUT?.id ?? MOCK_WORKOUTS[0].id;
 
 function shortDayLabel(date: string): string {
   return `${fmtWeekday(date).slice(0, 3)} ${fmtDayMonth(date).split(' ')[0]}`;
@@ -151,15 +135,15 @@ function KpiTile({
 
 // ---------- Weekly step goal panel ----------
 
-function StepRing({ pct }: { pct: number }) {
+function StepRing({ pct }: { pct: number | null }) {
   const radius = 40;
   const circumference = 2 * Math.PI * radius;
-  const clamped = Math.max(0, Math.min(100, pct));
+  const clamped = pct == null ? 0 : Math.max(0, Math.min(100, pct));
   return (
     <div
       className="relative size-20 shrink-0"
       role="img"
-      aria-label={`${pct}% of the weekly step goal`}
+      aria-label={pct == null ? 'No weekly step goal set' : `${pct}% of the weekly step goal`}
     >
       <svg viewBox="0 0 100 100" className="size-full -rotate-90" aria-hidden="true">
         <circle cx="50" cy="50" r={radius} fill="none" stroke="rgb(var(--c-muted))" strokeWidth="10" />
@@ -175,19 +159,42 @@ function StepRing({ pct }: { pct: number }) {
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="font-mono tnum text-lg font-semibold leading-none text-fg">{pct}%</span>
-        <span className="mt-0.5 text-[10px] leading-none text-muted-fg">of goal</span>
+        <span className="font-mono tnum text-lg font-semibold leading-none text-fg">
+          {pct == null ? '—' : `${pct}%`}
+        </span>
+        <span className="mt-0.5 text-[10px] leading-none text-muted-fg">
+          {pct == null ? 'no goal' : 'of goal'}
+        </span>
       </div>
     </div>
   );
 }
 
-function StepDayRow({ day }: { day: MockStepDay }) {
-  const status = stepStatus(day);
+function StepDayRow({
+  day,
+  today,
+  dailyGoal,
+}: {
+  day: WorkoutWeekDay;
+  today: string;
+  dailyGoal: number | null;
+}) {
+  const status = stepStatus(day, today, dailyGoal);
   const isToday = status === 'today';
-  const pct = day.steps != null ? Math.min(100, (day.steps / MOCK_STEP_GOAL) * 100) : 0;
+  const pct =
+    day.steps != null && dailyGoal != null && dailyGoal > 0
+      ? Math.min(100, (day.steps / dailyGoal) * 100)
+      : day.steps != null
+        ? 100
+        : 0;
   const barColor =
-    status === 'hit' ? 'bg-primary' : isToday ? 'bg-accent' : status === 'below' ? 'bg-accent/70' : 'bg-transparent';
+    status === 'hit' || status === 'logged'
+      ? 'bg-primary'
+      : isToday
+        ? 'bg-accent'
+        : status === 'below'
+          ? 'bg-accent/70'
+          : 'bg-transparent';
 
   return (
     <li
@@ -221,8 +228,25 @@ function StepDayRow({ day }: { day: MockStepDay }) {
   );
 }
 
-function StepGoalPanel() {
-  const { totalSteps, weeklyStepGoal, stepPct, stepsRemaining, remainingDays, requiredPerDay } = SUMMARY;
+function StepGoalPanel({
+  summary,
+  days,
+  today,
+}: {
+  summary: WorkoutWeekSummary;
+  days: WorkoutWeekDay[];
+  today: string;
+}) {
+  const {
+    totalSteps,
+    weeklyStepGoal,
+    dailyStepGoal,
+    stepPct,
+    stepsRemaining,
+    remainingDays,
+    requiredPerDay,
+  } = summary;
+
   return (
     <Panel className="overflow-hidden">
       <div className="flex items-start gap-2 border-b border-border bg-muted/40 px-4 py-3">
@@ -232,7 +256,8 @@ function StepGoalPanel() {
         <div className="min-w-0">
           <h2 className="text-[13px] font-semibold text-fg">Weekly step goal</h2>
           <p className="text-[11px] text-muted-fg">
-            Mon–Sun · {fmtInt(MOCK_STEP_GOAL)} steps a day
+            Mon–Sun ·{' '}
+            {dailyStepGoal != null ? `${fmtInt(dailyStepGoal)} steps a day` : 'no steps goal in Weekly Summary'}
           </p>
         </div>
       </div>
@@ -243,30 +268,43 @@ function StepGoalPanel() {
             <div className="font-mono tnum text-xl font-semibold leading-tight text-fg">
               {fmtInt(totalSteps)}
             </div>
-            <div className="text-xs text-muted-fg">of {fmtInt(weeklyStepGoal)} steps</div>
-            <div className="mt-1.5">
-              <Badge tone={stepPct >= 100 ? 'success' : 'warn'}>{stepPct}% complete</Badge>
+            <div className="text-xs text-muted-fg">
+              {weeklyStepGoal != null ? `of ${fmtInt(weeklyStepGoal)} steps` : 'steps logged this week'}
             </div>
+            {stepPct != null ? (
+              <div className="mt-1.5">
+                <Badge tone={stepPct >= 100 ? 'success' : 'warn'}>{stepPct}% complete</Badge>
+              </div>
+            ) : null}
           </div>
         </div>
 
         <div className="mt-3 rounded-md border border-border bg-muted/40 px-3 py-2.5 text-xs leading-relaxed text-fg">
-          {stepsRemaining > 0 ? (
-            <>
-              <span className="font-medium">{fmtInt(stepsRemaining)} steps to go</span>{' '}
-              <span className="text-muted-fg">
-                across {remainingDays} remaining {remainingDays === 1 ? 'day' : 'days'} — about{' '}
-                {fmtInt(requiredPerDay)} a day to reach the weekly goal.
-              </span>
-            </>
+          {weeklyStepGoal == null ? (
+            <span className="text-muted-fg">
+              Add a &ldquo;Cardio challenge: steps per week&rdquo; value to the Weekly Summary tab to see goal
+              progress.
+            </span>
+          ) : stepsRemaining != null && stepsRemaining > 0 ? (
+            remainingDays > 0 && requiredPerDay != null ? (
+              <>
+                <span className="font-medium">{fmtInt(stepsRemaining)} steps to go</span>{' '}
+                <span className="text-muted-fg">
+                  across {remainingDays} remaining {remainingDays === 1 ? 'day' : 'days'} — about{' '}
+                  {fmtInt(requiredPerDay)} a day to reach the weekly goal.
+                </span>
+              </>
+            ) : (
+              <span className="font-medium">{fmtInt(stepsRemaining)} steps short of the weekly goal.</span>
+            )
           ) : (
             <span className="font-medium">Weekly step goal reached.</span>
           )}
         </div>
 
         <ul className="mt-3 space-y-0.5" aria-label="Daily steps against the goal">
-          {MOCK_STEP_DAYS.map((day) => (
-            <StepDayRow key={day.date} day={day} />
+          {days.map((day) => (
+            <StepDayRow key={day.date} day={day} today={today} dailyGoal={dailyStepGoal} />
           ))}
         </ul>
       </div>
@@ -274,13 +312,32 @@ function StepGoalPanel() {
   );
 }
 
-// ---------- Workout list ----------
+// ---------- Workout session list ----------
+
+function sessionMeta(session: WorkoutSession): string {
+  const parts: string[] = [];
+  if (session.durationMin != null) parts.push(`${fmtBody(session.durationMin)} min`);
+  if (session.strengthMin != null && session.cardioMin != null) {
+    parts.push(`${fmtBody(session.strengthMin)} min strength`);
+    parts.push(`${fmtBody(session.cardioMin)} min cardio`);
+  }
+  if (session.calories != null) parts.push(`${fmtInt(session.calories)} kcal`);
+  if (session.avgHr != null) parts.push(`HR ${fmtBody(session.avgHr)} bpm`);
+  if (parts.length === 0 && session.steps != null) parts.push(`${fmtInt(session.steps)} steps`);
+  return parts.join(' · ');
+}
 
 function WorkoutListPanel({
+  sessions,
+  summary,
+  today,
   selectedId,
   onSelect,
 }: {
-  selectedId: string;
+  sessions: WorkoutSession[];
+  summary: WorkoutWeekSummary;
+  today: string;
+  selectedId: string | null;
   onSelect: (id: string) => void;
 }) {
   return (
@@ -292,93 +349,88 @@ function WorkoutListPanel({
         <div className="min-w-0">
           <h2 className="text-[13px] font-semibold text-fg">Sessions this week</h2>
           <p className="text-[11px] text-muted-fg">
-            {SUMMARY.sessionCount} logged · {SUMMARY.workoutMinutes} min · {SUMMARY.strengthDone}/
-            {SUMMARY.strengthGoal} strength
+            {summary.sessionCount} logged · {fmtBody(summary.workoutMinutes)} min · {summary.strengthDone}/
+            {summary.strengthGoal} strength
           </p>
         </div>
       </div>
 
-      <ul className="divide-y divide-border">
-        {LOGGED_WORKOUTS.map((workout) => {
-          const meta = KIND_META[workout.kind];
-          const Icon = meta.icon;
-          const isToday = workout.date === MOCK_WEEK.today;
-          const isSelected = workout.id === selectedId;
+      {sessions.length === 0 ? (
+        <p className="px-4 py-5 text-xs leading-relaxed text-muted-fg">
+          No workout sessions recorded this week. Add{' '}
+          <span className="font-mono text-[11px] text-fg">Strength (min)</span>,{' '}
+          <span className="font-mono text-[11px] text-fg">Cardio (min)</span> or{' '}
+          <span className="font-mono text-[11px] text-fg">Workout duration (min)</span> to a Daily Summary row in
+          the workbook, then refresh.
+        </p>
+      ) : (
+        <ul className="divide-y divide-border">
+          {sessions.map((session) => {
+            const meta = KIND_META[session.kind];
+            const Icon = meta.icon;
+            const isToday = session.date === today;
+            const isSelected = session.id === selectedId;
 
-          return (
-            <li key={workout.id}>
-              <div className="grid grid-cols-[3.25rem_minmax(0,1fr)] items-stretch gap-2 px-3 py-2">
-                <div className="flex flex-col justify-center leading-tight">
-                  <span className={`text-[11px] font-medium ${isToday ? 'text-primary-text' : 'text-fg'}`}>
-                    {fmtWeekday(workout.date).slice(0, 3)}
-                  </span>
-                  <span className="mt-0.5 font-mono tnum text-[11px] text-muted-fg">
-                    {fmtDayMonth(workout.date)}
-                  </span>
-                  {isToday ? (
-                    <span className="mt-0.5 text-[10px] font-medium leading-none text-primary-text">Today</span>
-                  ) : null}
-                </div>
+            return (
+              <li key={session.id}>
+                <div className="grid grid-cols-[3.25rem_minmax(0,1fr)] items-stretch gap-2 px-3 py-2">
+                  <div className="flex flex-col justify-center leading-tight">
+                    <span className={`text-[11px] font-medium ${isToday ? 'text-primary-text' : 'text-fg'}`}>
+                      {fmtWeekday(session.date).slice(0, 3)}
+                    </span>
+                    <span className="mt-0.5 font-mono tnum text-[11px] text-muted-fg">
+                      {fmtDayMonth(session.date)}
+                    </span>
+                    {isToday ? (
+                      <span className="mt-0.5 text-[10px] font-medium leading-none text-primary-text">Today</span>
+                    ) : null}
+                  </div>
 
-                <button
-                  type="button"
-                  onClick={() => onSelect(workout.id)}
-                  aria-pressed={isSelected}
-                  className={`flex w-full items-center gap-2.5 rounded-md border px-2.5 py-2 text-left transition-colors ${
-                    isSelected
-                      ? 'border-primary/50 bg-primary/5 ring-1 ring-primary/30'
-                      : 'border-border bg-card hover:bg-muted/60'
-                  }`}
-                >
-                  <span
-                    className={`flex size-8 shrink-0 items-center justify-center rounded-md border ${meta.tile}`}
+                  <button
+                    type="button"
+                    onClick={() => onSelect(session.id)}
+                    aria-pressed={isSelected}
+                    className={`flex w-full items-center gap-2.5 rounded-md border px-2.5 py-2 text-left transition-colors ${
+                      isSelected
+                        ? 'border-primary/50 bg-primary/5 ring-1 ring-primary/30'
+                        : 'border-border bg-card hover:bg-muted/60'
+                    }`}
                   >
-                    <Icon className="size-4" aria-hidden="true" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center gap-1.5">
-                      <span className="truncate text-[13px] font-medium text-fg">{workout.title}</span>
-                      {workout.countsForChallenge ? (
-                        <Badge tone="success" className="hidden sm:inline-flex">
-                          Challenge
-                        </Badge>
-                      ) : null}
+                    <span
+                      className={`flex size-8 shrink-0 items-center justify-center rounded-md border ${meta.tile}`}
+                    >
+                      <Icon className="size-4" aria-hidden="true" />
                     </span>
-                    <span className="mt-0.5 block truncate font-mono tnum text-[11px] text-muted-fg">
-                      {workout.time} · {workout.durationMin} min · {fmtInt(workout.calories)} kcal
-                      {workout.distanceKm != null ? ` · ${workout.distanceKm} km` : ''}
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <span className="truncate text-[13px] font-medium text-fg">{meta.label}</span>
+                        {session.countsForChallenge ? (
+                          <Badge tone="success" className="hidden sm:inline-flex">
+                            Challenge
+                          </Badge>
+                        ) : null}
+                      </span>
+                      <span className="mt-0.5 block truncate font-mono tnum text-[11px] text-muted-fg">
+                        {sessionMeta(session)}
+                      </span>
                     </span>
-                  </span>
-                  {isSelected ? (
-                    <Check className="size-4 shrink-0 text-primary-text" aria-hidden="true" />
-                  ) : (
-                    <ChevronRight className="size-4 shrink-0 text-muted-fg" aria-hidden="true" />
-                  )}
-                </button>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+                    {isSelected ? (
+                      <Check className="size-4 shrink-0 text-primary-text" aria-hidden="true" />
+                    ) : (
+                      <ChevronRight className="size-4 shrink-0 text-muted-fg" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
 
-      <div className="border-t border-border px-4 py-2.5 text-[11px] leading-relaxed text-muted-fg">
-        <p>
-          Select a logged session to see its details. Strength sessions count toward the Weekly challenge (3 per
-          Monday–Sunday week).
-        </p>
-        <p className="mt-1.5">
-          <span className="font-medium text-fg">Still to come:</span>{' '}
-          {PLANNED_WORKOUTS.map((workout, i) => (
-            <span key={workout.id}>
-              {i > 0 ? <span aria-hidden="true"> · </span> : null}
-              <span className="whitespace-nowrap">
-                {fmtWeekday(workout.date).slice(0, 3)} {fmtDayMonth(workout.date)} · {workout.title} (planned
-                {workout.durationMin != null ? `, ${workout.durationMin} min` : ''})
-              </span>
-            </span>
-          ))}
-        </p>
-      </div>
+      <p className="border-t border-border px-4 py-2.5 text-[11px] leading-relaxed text-muted-fg">
+        Select a logged session to see its details. Strength sessions count toward the Weekly challenge (3 per
+        Monday–Sunday week).
+      </p>
     </Panel>
   );
 }
@@ -397,17 +449,37 @@ function StatTile({ label, value, unit }: { label: string; value: string; unit: 
   );
 }
 
-function WorkoutDetailPanel({ workout }: { workout: MockWorkout }) {
-  const meta = KIND_META[workout.kind];
+function WorkoutDetailPanel({ session }: { session: WorkoutSession }) {
+  const meta = KIND_META[session.kind];
   const Icon = meta.icon;
-  const stats: Array<{ label: string; value: string; unit: string }> = [
-    { label: 'Duration', value: String(workout.durationMin), unit: 'min' },
-    { label: 'Calories', value: fmtInt(workout.calories), unit: 'kcal' },
-    { label: 'Avg HR', value: String(workout.avgHr), unit: 'bpm' },
-    workout.kind === 'cardio' && workout.distanceKm != null
-      ? { label: 'Distance', value: String(workout.distanceKm), unit: 'km' }
-      : { label: 'Exercises', value: String(workout.exercises.length), unit: 'moves' },
-  ];
+  const stats: Array<{ label: string; value: string; unit: string }> = [];
+  if (session.durationMin != null) {
+    stats.push({ label: 'Workout duration', value: fmtBody(session.durationMin), unit: 'min' });
+  }
+  if (session.strengthMin != null) {
+    stats.push({ label: 'Strength', value: fmtBody(session.strengthMin), unit: 'min' });
+  }
+  if (session.cardioMin != null) {
+    stats.push({ label: 'Cardio', value: fmtBody(session.cardioMin), unit: 'min' });
+  }
+  if (session.calories != null) {
+    stats.push({ label: 'Workout calories', value: fmtInt(session.calories), unit: 'kcal' });
+  }
+  if (session.avgHr != null) {
+    stats.push({ label: 'Avg heart rate', value: fmtBody(session.avgHr), unit: 'bpm' });
+  }
+  if (session.activeMin != null) {
+    stats.push({ label: 'Active time', value: fmtBody(session.activeMin), unit: 'min' });
+  }
+  if (session.totalBurnedKcal != null) {
+    stats.push({ label: 'Total burned', value: fmtInt(session.totalBurnedKcal), unit: 'kcal' });
+  }
+  if (session.activityCaloriesKcal != null) {
+    stats.push({ label: 'Activity calories', value: fmtInt(session.activityCaloriesKcal), unit: 'kcal' });
+  }
+  if (session.steps != null) {
+    stats.push({ label: 'Steps', value: fmtInt(session.steps), unit: 'steps' });
+  }
 
   return (
     <Panel className="overflow-hidden">
@@ -422,20 +494,14 @@ function WorkoutDetailPanel({ workout }: { workout: MockWorkout }) {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
                 <h2 id="workout-detail-title" className="text-base font-semibold leading-tight text-fg">
-                  {workout.title}
+                  {meta.label}
                 </h2>
-                <Badge tone={meta.tone}>{meta.label}</Badge>
-                {workout.countsForChallenge ? <Badge tone="success">Counts to challenge</Badge> : null}
+                <Badge tone="muted">Daily Summary</Badge>
+                {session.countsForChallenge ? <Badge tone="success">Counts to challenge</Badge> : null}
               </div>
-              <p className="mt-1 text-xs text-muted-fg">
-                {fmtMediumDate(workout.date)}
-                {workout.time ? ` · ${workout.time}` : ''} · {workout.focus}
-              </p>
+              <p className="mt-1 text-xs text-muted-fg">{fmtMediumDate(session.date)}</p>
             </div>
           </div>
-          {workout.intensity ? (
-            <Badge tone={INTENSITY_TONE[workout.intensity]}>{workout.intensity} intensity</Badge>
-          ) : null}
         </div>
 
         <div className="space-y-3 p-4">
@@ -445,70 +511,12 @@ function WorkoutDetailPanel({ workout }: { workout: MockWorkout }) {
             ))}
           </div>
 
-          {workout.exercises.length > 0 ? (
-            <div>
-              <div className="flex items-baseline justify-between gap-2">
-                <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-fg">
-                  Exercise breakdown
-                </h3>
-                <span className="font-mono tnum text-[11px] text-muted-fg">
-                  {workout.exercises.length} {workout.exercises.length === 1 ? 'entry' : 'entries'}
-                </span>
-              </div>
-              <p className="mt-1 text-[11px] text-muted-fg sm:hidden">
-                Scroll the table sideways to see every column →
-              </p>
-              <div className="mt-1.5 overflow-x-auto rounded-md border border-border">
-                <table className={`${tableClass} min-w-[460px]`}>
-                  <thead className={theadClass}>
-                    <tr>
-                      <th scope="col" className={thClass}>
-                        Exercise
-                      </th>
-                      <th scope="col" className={thNumClass}>
-                        Sets
-                      </th>
-                      <th scope="col" className={thNumClass}>
-                        Reps / time
-                      </th>
-                      <th scope="col" className={thNumClass}>
-                        Load / pace
-                      </th>
-                      <th scope="col" className={thNumClass}>
-                        Rest
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {workout.exercises.map((exercise) => (
-                      <tr key={exercise.name}>
-                        <td className={tdClass}>
-                          <div className="font-medium text-fg">{exercise.name}</div>
-                          {exercise.note ? (
-                            <div className="mt-0.5 text-[11px] text-muted-fg">{exercise.note}</div>
-                          ) : null}
-                        </td>
-                        <td className={`${tdNumClass} ${exercise.sets === '—' ? 'text-muted-fg' : ''}`}>
-                          {exercise.sets}
-                        </td>
-                        <td className={tdNumClass}>{exercise.reps}</td>
-                        <td className={`${tdNumClass} ${exercise.load === '—' ? 'text-muted-fg' : ''}`}>
-                          {exercise.load}
-                        </td>
-                        <td className={`${tdNumClass} ${exercise.rest === '—' ? 'text-muted-fg' : ''}`}>
-                          {exercise.rest}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          ) : null}
-
           <div className="rounded-md border border-border bg-muted/40 px-3 py-2.5 text-xs leading-relaxed">
-            <span className="font-medium text-fg">Session note </span>
-            <span className="text-muted-fg">{workout.notes}</span>
+            <span className="font-medium text-fg">Read from the workbook. </span>
+            <span className="text-muted-fg">
+              These are the activity values recorded on this date&rsquo;s Daily Summary row. Individual exercises,
+              sets, reps and session notes are not recorded in the workbook.
+            </span>
           </div>
         </div>
       </section>
@@ -519,25 +527,33 @@ function WorkoutDetailPanel({ workout }: { workout: MockWorkout }) {
 // ---------- Screen ----------
 
 export function WorkoutsView() {
-  const [selectedId, setSelectedId] = useState<string>(DEFAULT_WORKOUT_ID);
+  const { snapshot, today } = useTrackerData();
+  const week = useMemo(() => buildWorkoutWeek(snapshot, today), [snapshot, today]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
   const selected =
-    MOCK_WORKOUTS.find((w) => w.id === selectedId && w.status === 'done') ?? MOCK_WORKOUTS[0];
+    week.sessions.find((s) => s.id === selectedId) ??
+    week.sessions.find((s) => s.date === week.today) ??
+    week.sessions[week.sessions.length - 1] ??
+    null;
+  const todaySession = week.sessions.find((s) => s.date === week.today);
+  const { summary } = week;
+
+  const stepsFootnote =
+    summary.trackedStepDays > 0
+      ? `${fmtInt(summary.dailyAvg)} daily avg · ${summary.goalDays} of ${summary.trackedStepDays} logged days at goal`
+      : 'No steps logged this week yet';
 
   return (
     <div>
       <PageHeader
-        title={
-          <span className="flex flex-wrap items-center gap-2">
-            <span>Workouts</span>
-            <Badge tone="warn">Mockup · sample data</Badge>
-          </span>
-        }
-        subtitle={`Strength, cardio and daily steps · ${fmtWeekRange(MOCK_WEEK.start, MOCK_WEEK.end)} · preview only, not read from the workbook yet`}
+        title="Workouts"
+        subtitle={`Strength, cardio and daily steps from Daily Summary · ${fmtWeekRange(week.start, week.end)}`}
         actions={
           <>
             <span className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-[13px] font-medium text-fg">
               <CalendarDays className="size-3.5 text-muted-fg" aria-hidden="true" />
-              {fmtWeekRange(MOCK_WEEK.start, MOCK_WEEK.end)}
+              {fmtWeekRange(week.start, week.end)}
             </span>
             <Link href="/weekly" className={btnSecondary}>
               Weekly challenge
@@ -547,54 +563,70 @@ export function WorkoutsView() {
         }
       />
 
-      <div className="mb-3 flex items-start gap-2 rounded-lg border border-accent/50 bg-card px-3 py-2.5 text-xs leading-relaxed">
-        <Info className="mt-0.5 size-4 shrink-0 text-warn-text" aria-hidden="true" />
-        <p className="text-muted-fg">
-          <span className="font-medium text-fg">Preview only.</span> Sample workouts and steps for one week.
-          Nothing here is saved or read from OneDrive — it shows the layout before wiring up real workout and step
-          tracking.
-        </p>
-      </div>
+      {!week.hasAnyActivity ? (
+        <div className="mb-3 flex items-start gap-2 rounded-lg border border-accent/50 bg-card px-3 py-2.5 text-xs leading-relaxed">
+          <Info className="mt-0.5 size-4 shrink-0 text-warn-text" aria-hidden="true" />
+          <p className="text-muted-fg">
+            <span className="font-medium text-fg">No activity recorded this week yet.</span> Add steps,
+            strength minutes, cardio minutes or workout totals to the Daily Summary tab in the workbook, then
+            refresh.
+          </p>
+        </div>
+      ) : null}
 
       <div className="mb-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiTile
           label="Steps this week"
           icon={Footprints}
-          value={fmtInt(SUMMARY.totalSteps)}
-          unit={`/ ${fmtInt(SUMMARY.weeklyStepGoal)}`}
-          progress={{
-            value: SUMMARY.totalSteps,
-            max: SUMMARY.weeklyStepGoal,
-            label: `Weekly steps progress: ${fmtInt(SUMMARY.totalSteps)} of ${fmtInt(SUMMARY.weeklyStepGoal)} steps`,
-          }}
-          footnote={`${fmtInt(SUMMARY.dailyAvg)} daily avg · ${SUMMARY.goalDays} of ${SUMMARY.trackedDays} days at goal`}
+          value={fmtInt(summary.totalSteps)}
+          unit={summary.weeklyStepGoal != null ? `/ ${fmtInt(summary.weeklyStepGoal)}` : undefined}
+          progress={
+            summary.weeklyStepGoal != null
+              ? {
+                  value: summary.totalSteps,
+                  max: summary.weeklyStepGoal,
+                  label: `Weekly steps progress: ${fmtInt(summary.totalSteps)} of ${fmtInt(summary.weeklyStepGoal)} steps`,
+                }
+              : undefined
+          }
+          footnote={stepsFootnote}
         />
         <KpiTile
           label="Strength workouts"
           icon={Dumbbell}
-          value={`${SUMMARY.strengthDone} / ${SUMMARY.strengthGoal}`}
-          badge={<Badge tone={SUMMARY.challengePassed ? 'success' : 'warn'}>{SUMMARY.challengePassed ? 'Passed' : 'In progress'}</Badge>}
+          value={`${summary.strengthDone} / ${summary.strengthGoal}`}
+          badge={
+            <Badge tone={challengeStatusTone(summary.challengeStatus)}>
+              {CHALLENGE_STATUS_LABEL[summary.challengeStatus]}
+            </Badge>
+          }
           progress={{
-            value: Math.min(SUMMARY.strengthDone, SUMMARY.strengthGoal),
-            max: SUMMARY.strengthGoal,
-            label: `Weekly challenge progress: ${SUMMARY.strengthDone} of ${SUMMARY.strengthGoal} strength workouts`,
-            tone: SUMMARY.challengePassed ? 'primary' : 'accent',
+            value: Math.min(summary.strengthDone, summary.strengthGoal),
+            max: summary.strengthGoal,
+            label: `Weekly challenge progress: ${summary.strengthDone} of ${summary.strengthGoal} strength workouts`,
+            tone: summary.challengeStatus === 'passed' ? 'primary' : 'accent',
           }}
-          footnote={`${fmtInt(SUMMARY.strengthMinutes)} min across ${SUMMARY.strengthDone} strength sessions`}
+          footnote={`${fmtBody(summary.strengthMinutes)} min across ${summary.strengthDone} strength ${
+            summary.strengthDone === 1 ? 'session' : 'sessions'
+          }`}
         />
         <KpiTile
           label="Workout time"
           icon={Timer}
-          value={fmtInt(SUMMARY.workoutMinutes)}
+          value={fmtBody(summary.workoutMinutes)}
           unit="min"
-          footnote={`${SUMMARY.sessionCount} sessions logged · ${TODAY_WORKOUT?.durationMin ?? 0} min today`}
+          footnote={`${summary.sessionCount} ${summary.sessionCount === 1 ? 'session' : 'sessions'} logged · ${
+            todaySession?.durationMin != null
+              ? `${fmtBody(todaySession.durationMin)} min today`
+              : 'no session today'
+          }`}
         />
         <KpiTile
           label="Workout calories"
           icon={Flame}
-          value={fmtInt(SUMMARY.workoutCalories)}
+          value={fmtInt(summary.workoutCalories)}
           unit="kcal"
-          footnote={`${fmtInt(SUMMARY.todayCalories)} kcal today · estimate`}
+          footnote={`${fmtInt(summary.todayCalories)} kcal today · from Daily Summary`}
         />
       </div>
 
@@ -608,23 +640,35 @@ export function WorkoutsView() {
               <div className="min-w-0">
                 <h2 className="text-[13px] font-semibold text-fg">Steps this week</h2>
                 <p className="text-[11px] text-muted-fg">
-                  Daily steps vs a {fmtInt(MOCK_STEP_GOAL)}-step goal · Sat &amp; Sun still to come
+                  {summary.dailyStepGoal != null
+                    ? `Daily steps vs a ${fmtInt(summary.dailyStepGoal)}-step goal · from Daily Summary`
+                    : 'Daily steps from Daily Summary · no steps goal in Weekly Summary'}
                 </p>
               </div>
             </div>
             <span className="whitespace-nowrap text-right font-mono tnum text-xs text-muted-fg">
-              <span className="block text-sm font-semibold text-fg">{fmtInt(SUMMARY.totalSteps)}</span>
-              of {fmtInt(SUMMARY.weeklyStepGoal)} steps
+              <span className="block text-sm font-semibold text-fg">{fmtInt(summary.totalSteps)}</span>
+              {summary.weeklyStepGoal != null
+                ? `of ${fmtInt(summary.weeklyStepGoal)} steps`
+                : 'steps logged'}
             </span>
           </div>
           <div className="flex-1 px-2 pb-2 pt-3 sm:px-3">
-            <WorkoutStepsChart />
+            <WorkoutStepsChart
+              days={week.days}
+              today={week.today}
+              dailyStepGoal={summary.dailyStepGoal}
+            />
           </div>
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t border-border px-4 py-2.5 text-[11px] text-muted-fg">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-0 w-5 border-t border-dashed border-muted-fg" aria-hidden="true" />
-              Goal line · {fmtInt(MOCK_STEP_GOAL)} steps
-            </span>
+            {summary.dailyStepGoal != null ? (
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block h-0 w-5 border-t border-dashed border-muted-fg" aria-hidden="true" />
+                Goal line · {fmtInt(summary.dailyStepGoal)} steps
+              </span>
+            ) : (
+              <span />
+            )}
             <span className="flex flex-wrap items-center gap-3">
               <span className="inline-flex items-center gap-1.5">
                 <span className="inline-block size-2.5 rounded-sm bg-primary" aria-hidden="true" />
@@ -638,12 +682,27 @@ export function WorkoutsView() {
           </div>
         </Panel>
 
-        <StepGoalPanel />
+        <StepGoalPanel summary={summary} days={week.days} today={week.today} />
       </div>
 
       <div className="grid gap-3 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.45fr)] lg:items-start">
-        <WorkoutListPanel selectedId={selectedId} onSelect={setSelectedId} />
-        <WorkoutDetailPanel workout={selected} />
+        <WorkoutListPanel
+          sessions={week.sessions}
+          summary={summary}
+          today={week.today}
+          selectedId={selected?.id ?? null}
+          onSelect={setSelectedId}
+        />
+        {selected ? (
+          <WorkoutDetailPanel session={selected} />
+        ) : (
+          <Panel className="p-4">
+            <EmptyState icon={Activity} title="No workout session to show">
+              Training columns on the Daily Summary tab — Strength (min), Cardio (min), Workout duration (min),
+              Workout calories (kcal) and Avg heart rate (bpm) — fill this panel when recorded.
+            </EmptyState>
+          </Panel>
+        )}
       </div>
     </div>
   );

@@ -4,6 +4,7 @@ import { compareMeals, canonicalMeal } from './status';
 import { SCALE_METRIC_KEYS } from './types';
 import type {
   BodyMetric,
+  DailyActivity,
   DataWarning,
   Dish,
   Goals,
@@ -196,8 +197,21 @@ const SUMMARY_HEADERS: HeaderSpec = {
   waist: ['waist (cm)', 'waist'],
 };
 
-/** Strength minutes are optional so older workbooks without the column still parse. */
-const STRENGTH_HEADERS = ['strength (min)', 'strength', 'strength training (min)'];
+/** Activity columns are optional so older workbooks without them still parse. */
+const ACTIVITY_HEADERS = {
+  strengthMin: ['strength (min)', 'strength', 'strength training (min)'],
+  cardioMin: ['cardio (min)', 'cardio', 'cardio training (min)'],
+  steps: ['steps', 'daily steps', 'step count'],
+  totalBurnedKcal: ['total burned (kcal)', 'total burned', 'total calories burned (kcal)'],
+  activeMin: ['active time (min)', 'active time', 'active minutes (min)'],
+  workoutDurationMin: ['workout duration (min)', 'workout duration', 'workout time (min)'],
+  workoutCaloriesKcal: ['workout calories (kcal)', 'workout calories'],
+  avgHeartRateBpm: ['avg heart rate (bpm)', 'avg heart rate', 'average heart rate (bpm)'],
+  activityCaloriesKcal: ['activity calories (kcal)', 'activity calories'],
+} satisfies HeaderSpec;
+
+type ActivityField = keyof typeof ACTIVITY_HEADERS;
+const ACTIVITY_FIELDS = Object.keys(ACTIVITY_HEADERS) as ActivityField[];
 
 function pick(row: Row, col: number | undefined): Cell {
   return cell(row, col);
@@ -275,6 +289,7 @@ function parseDishes(rows: Row[], warnings: DataWarning[]): Dish[] {
 interface ParsedDailySummary {
   bodyMetrics: BodyMetric[];
   strengthSessions: StrengthSession[];
+  activityDays: DailyActivity[];
 }
 
 function parseDailySummary(rows: Row[]): ParsedDailySummary {
@@ -285,10 +300,14 @@ function parseDailySummary(rows: Row[]): ParsedDailySummary {
     const idx = headerIndex(header, def.aliases);
     if (idx >= 0) scaleCols[def.key] = idx;
   }
-  const strengthCol = headerIndex(header, STRENGTH_HEADERS);
+  const activityCols: Partial<Record<ActivityField, number>> = {};
+  for (const field of ACTIVITY_FIELDS) {
+    const idx = headerIndex(header, ACTIVITY_HEADERS[field]);
+    if (idx >= 0) activityCols[field] = idx;
+  }
 
   const byDate = new Map<string, BodyMetric>();
-  const strengthByDate = new Map<string, number>();
+  const activityByDate = new Map<string, DailyActivity>();
 
   for (let r = headerRow + 1; r < rows.length; r += 1) {
     const row = rows[r];
@@ -296,11 +315,26 @@ function parseDailySummary(rows: Row[]): ParsedDailySummary {
     const date = toISODateCell(pick(row, cols.date));
     if (!date) continue;
 
-    // A date with Strength (min) above 0 is one strength workout, even with no weight/waist/meals.
-    const strength = strengthCol >= 0 ? toNum(pick(row, strengthCol)) : null;
-    if (strength != null && strength > 0) {
-      const prev = strengthByDate.get(date);
-      if (prev == null || strength > prev) strengthByDate.set(date, strength);
+    const activity = { date } as DailyActivity;
+    let hasActivity = false;
+    for (const field of ACTIVITY_FIELDS) {
+      const value = toNum(pick(row, activityCols[field]));
+      activity[field] = value;
+      if (value != null && value !== 0) hasActivity = true;
+    }
+    if (hasActivity) {
+      const prev = activityByDate.get(date);
+      if (!prev) {
+        activityByDate.set(date, activity);
+      } else {
+        // A duplicate date row still counts as one day; keep the largest recorded value per field.
+        for (const field of ACTIVITY_FIELDS) {
+          const nextValue = activity[field];
+          if (nextValue != null && (prev[field] == null || nextValue > (prev[field] as number))) {
+            prev[field] = nextValue;
+          }
+        }
+      }
     }
 
     const weightKg = toNum(pick(row, cols.weight));
@@ -329,10 +363,11 @@ function parseDailySummary(rows: Row[]): ParsedDailySummary {
   }
 
   const bodyMetrics = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
-  const strengthSessions: StrengthSession[] = [...strengthByDate.entries()]
-    .map(([date, minutes]) => ({ date, minutes }))
-    .sort((a, b) => a.date.localeCompare(b.date));
-  return { bodyMetrics, strengthSessions };
+  const activityDays = [...activityByDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+  const strengthSessions: StrengthSession[] = activityDays
+    .filter((day) => day.strengthMin != null && day.strengthMin > 0)
+    .map((day) => ({ date: day.date, minutes: day.strengthMin as number }));
+  return { bodyMetrics, strengthSessions, activityDays };
 }
 
 interface ParsedEntry {
@@ -477,10 +512,14 @@ function parseBmr(rows: Row[]): BmrSheet {
   return out;
 }
 
-function parseGoals(trackerRows: Row[]): Goals {
+function parseGoals(trackerRows: Row[], weeklySummaryRows: Row[] | null): Goals {
+  const stepsPerWeek = weeklySummaryRows
+    ? findLabeledNumber(weeklySummaryRows, /steps per week/i, 10)
+    : null;
   return {
     calories: findLabeledNumber(trackerRows, /^calorie goal\b/i),
     protein: findLabeledNumber(trackerRows, /^protein goal\b/i),
+    stepsPerWeek: stepsPerWeek != null && stepsPerWeek > 0 ? stepsPerWeek : null,
   };
 }
 
@@ -568,11 +607,14 @@ export function parseWorkbook(buffer: Buffer, meta: ParseMeta): Snapshot {
 
   // 2. Log entries (macros recomputed from the current catalog)
   const trackerRows = sheetRows(wb, 'Daily Tracker');
-  const goals = parseGoals(trackerRows);
+  const weeklySummaryRows = wb.Sheets['Weekly Summary'] ? sheetRows(wb, 'Weekly Summary') : null;
+  const goals = parseGoals(trackerRows, weeklySummaryRows);
   const logEntries = parseLogEntries(trackerRows, catalog, warnings);
 
-  // 3. Tracked body metrics (Weight, Waist, scale readings) and optional Strength (min)
-  const { bodyMetrics, strengthSessions } = parseDailySummary(sheetRows(wb, 'Daily Summary'));
+  // 3. Tracked body metrics (Weight, Waist, scale readings) and optional activity columns
+  const { bodyMetrics, strengthSessions, activityDays } = parseDailySummary(
+    sheetRows(wb, 'Daily Summary'),
+  );
 
   // 4. Profile & BMR inputs
   const bmrSheet = parseBmr(sheetRows(wb, 'BMR'));
@@ -600,6 +642,7 @@ export function parseWorkbook(buffer: Buffer, meta: ParseMeta): Snapshot {
     logEntries,
     bodyMetrics,
     strengthSessions,
+    activityDays,
     profile,
     warnings,
   };

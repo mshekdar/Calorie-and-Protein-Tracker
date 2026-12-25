@@ -4,6 +4,7 @@ import { hasScaleMetrics } from '../lib/bodyMetrics';
 import { buildTracker, macroSplit, proteinDensity } from '../lib/derive';
 import { downloadWorkbook } from '../lib/onedrive';
 import { parseWorkbook, SyncError } from '../lib/parseWorkbook';
+import { buildWorkoutWeek } from '../lib/workouts';
 import type { Snapshot } from '../lib/types';
 
 let failures = 0;
@@ -32,6 +33,7 @@ interface FixtureOpts {
   dailySummary?: unknown[][];
   bmr?: unknown[][];
   dayCards?: unknown[][];
+  weeklySummary?: unknown[][];
   omit?: string[];
 }
 
@@ -95,6 +97,9 @@ function makeWorkbook(o: FixtureOpts): Buffer {
   }
   if (o.dayCards) {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(o.dayCards), 'Day Cards');
+  }
+  if (o.weeklySummary) {
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(o.weeklySummary), 'Weekly Summary');
   }
   return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
 }
@@ -281,6 +286,11 @@ function syntheticChecks(): void {
     snap.bodyMetrics.every((m) => !hasScaleMetrics(m) && m.bodyFatPct === null && m.scaleBmrKcal === null),
   );
   check('missing Strength (min) column parses with no strength sessions', Array.isArray(snap.strengthSessions) && snap.strengthSessions.length === 0, JSON.stringify(snap.strengthSessions));
+  check(
+    'missing activity columns parse with no activity days and no steps goal',
+    Array.isArray(snap.activityDays) && snap.activityDays.length === 0 && snap.goals.stepsPerWeek === null,
+    JSON.stringify({ activityDays: snap.activityDays, stepsPerWeek: snap.goals.stepsPerWeek }),
+  );
   check('latest weight 71 kg on 17 Dec used for BMR', snap.profile.weightKg === 71 && snap.profile.weightDate === '2026-12-17');
   const tracker = buildTracker(snap, '2026-12-19');
   const day16 = tracker.dayByDate.get('2026-12-16')!;
@@ -469,6 +479,92 @@ function syntheticChecks(): void {
       gapWeek.strengthSessions.length === 0 &&
       gapWeek.challengeStatus === 'not_started',
     JSON.stringify({ end: gapWeek.end, status: gapWeek.challengeStatus }),
+  );
+
+  // Workout activity and steps come from Daily Summary, with the weekly goal from Weekly Summary
+  const activityWb = makeWorkbook({
+    dailySummary: [
+      [
+        'Date',
+        'Calories',
+        'Protein (g)',
+        'Weight (kg)',
+        'Waist (cm)',
+        'Strength (min)',
+        'Cardio (min)',
+        'Steps',
+        'Total burned (kcal)',
+        'Active time (min)',
+        'Workout duration (min)',
+        'Workout calories (kcal)',
+        'Avg heart rate (bpm)',
+        'Activity calories (kcal)',
+      ],
+      [46370, null, null, null, null, 45, 10, 9353, 2242, 126, 55, 396, 137, 796], // Mon 14 Dec
+      [46370, null, null, null, null, 50, null, null, null, null, 60, 400, null, null], // duplicate date
+      [46371, null, null, null, null, null, null, 3570, null, 37, null, null, null, null], // Tue 15 Dec
+      [46375, null, null, null, null, 0, null, 0, 0, 0, 0, 0, 0, 0], // all zero ignored
+    ],
+    weeklySummary: [
+      ['Weekly challenge: strength sessions needed', '', 'Cardio challenge: steps per week', 70000],
+      [46370, '', '', ''],
+    ],
+  });
+  const activitySnap = parseWorkbook(activityWb, { fetchedAt: 'x', fileName: 'activity.xlsx' });
+  check(
+    'activity columns parse into per-date rows (duplicate date merged, all-zero row ignored)',
+    activitySnap.activityDays?.length === 2 &&
+      activitySnap.activityDays[0].date === '2026-12-14' &&
+      activitySnap.activityDays[1].date === '2026-12-15',
+    JSON.stringify(activitySnap.activityDays),
+  );
+  const act14 = activitySnap.activityDays?.[0];
+  check(
+    'duplicate activity date keeps largest value per field',
+    act14?.strengthMin === 50 &&
+      act14?.cardioMin === 10 &&
+      act14?.steps === 9353 &&
+      act14?.workoutDurationMin === 60 &&
+      act14?.workoutCaloriesKcal === 400 &&
+      act14?.avgHeartRateBpm === 137 &&
+      act14?.activityCaloriesKcal === 796,
+    JSON.stringify(act14),
+  );
+  check(
+    'Weekly Summary steps goal parsed as 70,000 per week',
+    activitySnap.goals.stepsPerWeek === 70000,
+    String(activitySnap.goals.stepsPerWeek),
+  );
+  check(
+    'strength sessions still derive from activity rows',
+    activitySnap.strengthSessions?.length === 1 &&
+      activitySnap.strengthSessions[0].date === '2026-12-14' &&
+      activitySnap.strengthSessions[0].minutes === 50,
+    JSON.stringify(activitySnap.strengthSessions),
+  );
+  const workoutWeek = buildWorkoutWeek(activitySnap, '2026-12-16');
+  check(
+    'workout week 14–20 Dec summarizes real steps and a strength session',
+    workoutWeek.start === '2026-12-14' &&
+      workoutWeek.end === '2026-12-20' &&
+      workoutWeek.days.length === 7 &&
+      workoutWeek.summary.totalSteps === 12923 &&
+      workoutWeek.summary.weeklyStepGoal === 70000 &&
+      workoutWeek.summary.dailyStepGoal === 10000 &&
+      workoutWeek.summary.trackedStepDays === 2 &&
+      workoutWeek.summary.sessionCount === 1 &&
+      workoutWeek.summary.strengthDone === 1 &&
+      workoutWeek.summary.strengthMinutes === 50 &&
+      workoutWeek.summary.workoutMinutes === 60 &&
+      workoutWeek.summary.workoutCalories === 400 &&
+      workoutWeek.sessions[0].kind === 'mixed',
+    JSON.stringify(workoutWeek.summary),
+  );
+  const oldActivityCacheSnap = { ...activitySnap, activityDays: undefined };
+  check(
+    'older cached snapshot without activityDays builds an empty workout week',
+    buildWorkoutWeek(oldActivityCacheSnap, '2026-12-16').sessions.length === 0 &&
+      buildWorkoutWeek(oldActivityCacheSnap, '2026-12-16').summary.totalSteps === 0,
   );
 
   // Broken Day Cards formulas are reported as a warning, not a parse failure
